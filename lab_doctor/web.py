@@ -59,11 +59,12 @@ def setup_status():
          "ok": all(s.get(k) for k in ("SONARR_API_KEY", "RADARR_API_KEY", "PROWLARR_API_KEY")),
          "hint": "Settings → Integrations"},
         {"name": "qBittorrent login", "ok": bool(s.get("QBIT_USER")), "hint": "Settings → Integrations → qBittorrent"},
+    ] + ([] if not CFG.get("node_reporters_enabled", False) else [
         {"name": "Node reporters", "ok": bool(nodes) and all(n["age"] < 600 for n in nodes)
          and not any(f["id"] == "reporter.missing" for f in STATE["findings"]),
          "hint": "install on each node (Tools → Node reporters)",
          "detail": ", ".join(f"{n['node']} {'✓' if n['age'] < 600 else 'silent'}" for n in nodes)},
-    ]
+    ])
 
 
 def report():
@@ -87,7 +88,8 @@ def report():
                 events=parse_events(), setup=setup_status(), now=time.time(), reporters=node_report_status(),
                 ai_enabled=ai_cfg()["enabled"], update_notes=CFG.get("update_notes", {}),
                 version_interval=CFG.get("version_interval_seconds", 21600), wizard=wizard.needed(),
-                install_cmd=f"curl -fsS {page_url()}/reporter/install.sh | sh")
+                install_cmd=f"curl -fsS {page_url()}/reporter/install.sh | sh",
+                reporters_enabled=bool(CFG.get("node_reporters_enabled", False)))
     return data
 
 
@@ -361,6 +363,7 @@ function tools(){const box=$('tab-tools');if(!box.dataset.built){box.dataset.bui
     el('button',{onclick:()=>test('/test-alert')},'Test phone alert'),' ',el('button',{onclick:()=>test('/test-telegram')},'Test Telegram')),
    el('div',{class:'panel',style:'margin-top:12px'},el('h3',{},'⚙️ Setup status'),el('div',{id:'setup'})))),
   el('div',{class:'panel',style:'margin-top:12px'},el('h3',{},'🛰️ Node reporters'),
+   el('p',{class:'hint'},'Experimental, off unless you switch it on in Settings → Checks. It was paused after the cluster it ran on lost quorum while it was active (README → Roadmap → On hold), so try it on one node first.'),
    el('p',{class:'hint'},'A small read-only reporter on each Proxmox node tells Lab Doctor whether its network shares and container folders still answer. To install it, open each node in Proxmox → Shell, paste this line and press Enter:'),
    el('textarea',{id:'installcmd',readonly:'',style:'min-height:0;height:46px'}),' ',el('button',{onclick:()=>{const t=$('installcmd');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>toast('Copied'),()=>{document.execCommand('copy');toast('Copied')})}},'Copy'),
    el('div',{id:'reporters',style:'margin-top:8px'})))}
@@ -450,7 +453,7 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
  const ints=el('div',{class:'ints'},...S.integrations.map(intCard));
  const checks=panel('🩺 Checks','Switch off a group you don\'t have. Switched-off checks are skipped completely.',
   ...S.checks.map(c=>fld(c.name,sw('chk-'+c.id,c.on))),
-  fld('Node reporters (paused after the quorum incidents)',sw('set-nr',v.node_reporters_enabled)),
+  fld('Node reporters (experimental, off by default)',sw('set-nr',v.node_reporters_enabled)),
   fld('Warn when a disk is fuller than',num('set-disk',v.disk_warn_pct??85,50,99),'%'),
   fld('Warn when the last backup is older than',num('set-bak',v.backup_max_age_days??8,1,60),'days'),
   fld('Warn when a node uses more memory than',num('set-ram',v.ram_warn_pct??90,70,99),'%'),

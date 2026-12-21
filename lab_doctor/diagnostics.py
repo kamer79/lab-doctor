@@ -937,10 +937,8 @@ systemctl start labdoctor-reporter.service && echo "Lab Doctor reporter installe
 
 
 def check_node_reports(pve):
-    if not CFG.get("node_reporters_enabled", True):
-        return [finding("reporter.paused", "info", "Node reporters are paused",
-                        "Paused on 16 Dec 2026 while the cluster lost quorum twice; no silent-reporter alerts while paused.",
-                        fix='Re-enable with "node_reporters_enabled": true in config.json once the reporter is lighter.')]
+    if not CFG.get("node_reporters_enabled", False):
+        return []           # experimental and off unless switched on in Settings: no notes, no install reminders
     out = []
     reports = load_node_reports()
     online = []

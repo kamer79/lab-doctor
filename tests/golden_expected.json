@@ -198,6 +198,7 @@
   "now",
   "ran_at",
   "reporters",
+  "reporters_enabled",
   "running",
   "setup",
   "update_notes",
@@ -259,15 +260,6 @@
    "id": "guests.stopped",
    "level": "info",
    "title": "# guests stopped on purpose (not start-on-boot)"
-  },
-  {
-   "cause": "",
-   "detail": "Paused on # Dec # while the cluster lost quorum twice; no silent-reporter alerts while paused.",
-   "fix": "Re-enable with \"node_reporters_enabled\": true in config.json once the reporter is lighter.",
-   "fix_label": null,
-   "id": "reporter.paused",
-   "level": "info",
-   "title": "Node reporters are paused"
   },
   {
    "cause": "",
@@ -360,15 +352,6 @@
    "id": "guests.stopped",
    "level": "info",
    "title": "# guests stopped on purpose (not start-on-boot)"
-  },
-  {
-   "cause": "",
-   "detail": "Paused on # Dec # while the cluster lost quorum twice; no silent-reporter alerts while paused.",
-   "fix": "Re-enable with \"node_reporters_enabled\": true in config.json once the reporter is lighter.",
-   "fix_label": null,
-   "id": "reporter.paused",
-   "level": "info",
-   "title": "Node reporters are paused"
   },
   {
    "cause": "",
