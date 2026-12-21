@@ -1,0 +1,11 @@
+# Program files an update installs (anything not listed here is left alone).
+labdoctor.py
+set-secret.sh
+labdoctor.service
+README.md
+INSTALL.md
+CHANGELOG.md
+LICENSE
+assets
+reporter
+lab_doctor

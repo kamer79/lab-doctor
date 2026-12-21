@@ -1,0 +1,117 @@
+"""The web page as a real server: login required, other websites refused, wrong-password lock,
+phone approval page, and the golden master (nothing a user can see changed unexpectedly)."""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+from golden import Client, capture, free_port
+from support import HERE, ROOT, lab, write_site
+
+PASSWORD = "correct-horse-battery"
+
+
+class Server(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.work = tempfile.mkdtemp(prefix="ld-web-")
+        for item in ("labdoctor.py", "lab_doctor", "assets", "UPDATE_FILES", "CHANGELOG.md"):
+            src = os.path.join(ROOT, item)
+            (shutil.copytree if os.path.isdir(src) else shutil.copy2)(src, os.path.join(cls.work, item))
+        cls.port = free_port()
+        write_site(cls.work, lab(), cls.port)
+        salt = "11" * 16
+        h = hashlib.pbkdf2_hmac("sha256", PASSWORD.encode(), bytes.fromhex(salt), 200_000).hex()
+        with open(os.path.join(cls.work, "secrets.env"), "a") as f:
+            f.write(f"ADMIN_PASS_HASH=pbkdf2$200000${salt}${h}\n")
+        cls.proc = subprocess.Popen([sys.executable, "labdoctor.py"], cwd=cls.work,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.base = f"http://127.0.0.1:{cls.port}"
+        for _ in range(80):
+            try:
+                Client(cls.base).call("/api/session")
+                return
+            except OSError:
+                time.sleep(0.25)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate()
+        cls.proc.wait(timeout=10)
+        shutil.rmtree(cls.work, ignore_errors=True)
+
+    def test_nothing_readable_without_login(self):
+        c = Client(self.base)
+        for path in ("/api/report", "/prompt", "/api/audit", "/api/settings", "/api/update", "/reporter/install.sh",
+                     "/api/fix/progress", "/api/depmap", "/api/wizard", "/api/wizard/discover"):
+            self.assertEqual(c.call(path)[0], 401, path)
+        for path in ("/run", "/test-alert", "/test-telegram", "/api/dismiss", "/api/maintenance/start",
+                     "/api/update/install", "/api/fix/approve/guest.stopped.102", "/api/integration/proxmox/remove",
+                     "/api/wizard/fingerprint", "/api/wizard/proxmox", "/api/wizard/network", "/api/wizard/done"):
+            self.assertEqual(c.call(path, {})[0], 401, path)
+        self.assertEqual(c.call("/")[0], 200, "the page shell itself loads (it shows the login)")
+
+    def test_map_after_login(self):
+        c = Client(self.base)
+        c.call("/api/login", {"password": PASSWORD})
+        code, body = c.call("/api/depmap")[:2]
+        self.assertEqual(code, 200)
+        d = json.loads(body) if isinstance(body, (str, bytes)) else body
+        for k in ("nodes", "guests", "services", "links", "changes"):
+            self.assertIn(k, d)
+
+    def test_other_websites_are_refused(self):
+        c = Client(self.base)
+        self.assertEqual(c.call("/api/login", {"password": PASSWORD}, header=False)[0], 403)
+        self.assertEqual(c.call("/api/login", {"password": PASSWORD})[0], 200)
+        self.assertEqual(c.call("/run", {}, header=False)[0], 403, "a logged-in browser is still protected")
+        self.assertEqual(c.call("/api/settings", {"interval_seconds": 600}, header=False)[0], 403)
+
+    def test_bad_settings_are_refused(self):
+        c = Client(self.base)
+        c.call("/api/login", {"password": PASSWORD})
+        for body in ({"interval_seconds": 5}, {"port": 22}, {"router_ip": "not-an-ip"},
+                     {"services": [{"name": "x", "port": 99999, "ip": "1.2.3.4"}]}, {"bind_address": "x; rm -rf"}):
+            self.assertEqual(c.call("/api/settings", body)[0], 400, body)
+
+    def test_phone_approval_page_needs_no_login_but_a_valid_code(self):
+        c = Client(self.base)
+        self.assertEqual(c.call("/approve/AAAAAAAAAAAAAAAAAAAAAA")[0], 200)
+        self.assertEqual(c.call("/api/approve/AAAAAAAAAAAAAAAAAAAAAA")[0], 404)
+        self.assertEqual(c.call("/api/approve/AAAAAAAAAAAAAAAAAAAAAA", {})[0], 404)
+
+    def test_wrong_passwords_lock_the_device(self):
+        c = Client(self.base)
+        codes = [c.call("/api/login", {"password": f"wrong{i}"})[0] for i in range(6)]
+        self.assertEqual(codes[:5], [401] * 5)
+        self.assertEqual(codes[5], 429)
+        self.assertEqual(c.call("/api/login", {"password": PASSWORD})[0], 429, "locked even with the right password")
+
+
+class GoldenMaster(unittest.TestCase):
+    """Everything recorded in tests/golden_expected.json must still happen the same way.
+    After an intended change: python3 tests/golden.py . tests/golden_expected.json, then review the diff."""
+
+    def test_matches_recording(self):
+        expected_file = os.path.join(HERE, "golden_expected.json")
+        if not os.path.exists(expected_file):
+            self.skipTest("no recording yet")
+        lab().stop()                       # the capture starts its own fake lab on the same ports
+        try:
+            got = capture(ROOT, os.path.join(tempfile.mkdtemp(), "got.json"))
+        finally:
+            lab().start()
+        got = json.loads(json.dumps(got))      # same form as the recording (tuples become lists)
+        with open(expected_file) as f:
+            expected = json.load(f)
+        diff = [k for k in sorted(set(got) | set(expected)) if got.get(k) != expected.get(k)]
+        self.assertEqual(diff, [], "behaviour changed: " + ", ".join(diff))
+
+
+if __name__ == "__main__":
+    unittest.main()

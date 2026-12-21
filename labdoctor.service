@@ -1,0 +1,13 @@
+[Unit]
+Description=Lab Doctor - homelab checks (changes only on approval)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/labdoctor
+ExecStart=/usr/bin/python3 %h/labdoctor/labdoctor.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

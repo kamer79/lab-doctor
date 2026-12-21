@@ -1,0 +1,31 @@
+name: Known failure
+description: Something broke in your lab; teach Lab Doctor to spot it and suggest the fix
+labels: [known-failure]
+body:
+  - type: markdown
+    attributes:
+      value: Real cases are the best way to make Lab Doctor smarter. Please **remove addresses, names and keys**.
+  - type: textarea
+    id: symptom
+    attributes:
+      label: What you saw
+      description: The first sign something was wrong (an app not loading, a backup failing, a node offline…).
+    validations:
+      required: true
+  - type: textarea
+    id: cause
+    attributes:
+      label: The real cause
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How you found it
+      description: Where you looked, which command or page showed it.
+  - type: textarea
+    id: fix
+    attributes:
+      label: The fix
+    validations:
+      required: true

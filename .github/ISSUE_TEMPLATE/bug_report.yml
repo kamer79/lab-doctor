@@ -1,0 +1,38 @@
+name: Bug report
+description: Something in Lab Doctor doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Please **remove addresses, names and keys** from anything you paste. Lab Doctor's "Generate prompt" output is already scrubbed.
+        A security problem? Don't open an issue: use the Security tab → Report a vulnerability.
+  - type: input
+    id: version
+    attributes:
+      label: Lab Doctor version
+      description: Shown next to the name at the top of the page.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: proxmox
+    attributes:
+      label: Proxmox VE version and number of nodes
+      placeholder: "9.1, 3 nodes"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it again
+  - type: textarea
+    id: log
+    attributes:
+      label: Messages (optional)
+      description: "From the page (History or Audit tab), or: journalctl --user -u labdoctor -n 50"
+      render: text

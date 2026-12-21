@@ -1,0 +1,71 @@
+{
+  "_comment": "Example settings. Copy to config.json, or leave it out: the setup wizard and Settings write config.json for you. Addresses below are documentation examples (192.0.2.x).",
+  "pve_hosts": [
+    "192.0.2.11",
+    "192.0.2.12"
+  ],
+  "router_ip": "192.0.2.1",
+  "page_url": "",
+  "ha_url": "http://homeassistant.local:8123",
+  "interval_seconds": 300,
+  "alerts_enabled": true,
+  "alert_after_runs": 2,
+  "realert_cooldown_minutes": 60,
+  "critical_reminder_hours": 6,
+  "internet_ping": [
+    "1.1.1.1",
+    "8.8.8.8"
+  ],
+  "disk_warn_pct": 85,
+  "backup_max_age_days": 8,
+  "nas": [
+    {
+      "name": "MyNAS",
+      "ip": "192.0.2.50",
+      "fix": "Check the NAS is on, then remount its shares on the nodes and restart the apps that use them."
+    }
+  ],
+  "services": [
+    {
+      "name": "Sonarr",
+      "match": "sonarr",
+      "port": 8989
+    },
+    {
+      "name": "Radarr",
+      "match": "radarr",
+      "port": 7878
+    },
+    {
+      "name": "Prowlarr",
+      "match": "prowlarr",
+      "port": 9696
+    },
+    {
+      "name": "qBittorrent",
+      "match": "qbittorrent",
+      "port": 8090
+    },
+    {
+      "name": "Jellyfin",
+      "match": "jellyfin",
+      "port": 8096,
+      "path": "/health"
+    },
+    {
+      "name": "Plex",
+      "match": "plex",
+      "port": 32400,
+      "path": "/identity"
+    },
+    {
+      "name": "Immich",
+      "ip": "192.0.2.60",
+      "port": 2283
+    }
+  ],
+  "pihole": {
+    "ip": "",
+    "block_test": "doubleclick.net"
+  }
+}

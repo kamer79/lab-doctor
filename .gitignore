@@ -1,0 +1,27 @@
+# Secrets, settings and runtime files stay on the Lab Doctor machine only
+config.json
+config.json.new
+secrets.env
+secrets.env.new
+events.log
+__pycache__/
+*.pyc
+alerts.json
+alerts.json.new
+nodes/
+audit/
+ai_summaries.json
+ai_summaries.json.new
+backups/
+update_pending.json
+.update-*/
+dismissed.json
+maintenance.json
+pve_pins.json
+pve-root-ca.pem
+__pycache__/
+tls/
+incidents.json
+backup_logs.json
+# Your own lab's names for tests/test_privacy.py to keep out of commits (never published)
+tests/private_words.txt

@@ -1,0 +1,27 @@
+name: tests
+
+# Runs the automated tests on every push and pull request. They use a fake lab on the test machine
+# (fake Proxmox, fake app, fake Home Assistant); nothing reaches a real network or a real lab.
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the upgrade test installs this version with the previous release's updater
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Lint (no undefined names, no unused imports)
+        run: pip install pyflakes && python -m pyflakes labdoctor.py lab_doctor tests
+      - name: Start-up test
+        run: python -I labdoctor.py --selftest
+      - name: Automated tests
+        run: python -W error::ResourceWarning -m unittest discover -s tests -v

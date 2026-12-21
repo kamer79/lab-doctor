@@ -1,0 +1,164 @@
+"""One check run: calls every check, applies dismissals and maintenance, then alerts."""
+import time
+
+from .core import BIND_PROBLEM, CFG, FORCE_REFRESH, LEVELS, LOCK, RUNTIME, SECRETS, STATE, finding, load_secrets, log_event, scrub
+from .security import PIN_CHANGED, TLS_PROBLEM
+from .collectors import PVE, service_addresses
+from .depmap import refresh as refresh_map
+from .diagnostics import cached_versions, check_arr_health, check_backup_details, check_backups, check_cluster, check_guests, check_internet, check_nas, check_node_dns, check_node_pressure, check_node_reports, check_node_updates, check_nodes_disk, check_pihole, check_router_dns, check_services, check_storage, check_storage_usage, router_dns_unused
+from .intelligence import ai_queue_problems
+from .remediation import FIX_REGISTRY
+from .incidents import apply_dismissals, apply_maintenance
+from .rootcause import correlate, update_incidents
+from .integrations import process_alerts
+from .settings import check_on, prune_history
+
+
+def run_checks():
+    with LOCK:
+        if STATE["running"]:
+            return
+        STATE["running"] = True
+    start = time.time()
+    SECRETS.clear()
+    SECRETS.update(load_secrets())
+    results = []
+    pve = PVE()
+    pve_ok = True
+    pve_checks = [check_cluster, check_nodes_disk, check_guests, check_storage, check_backups, check_backup_details, check_node_dns]
+    if check_on("resources"):
+        pve_checks += [check_node_pressure, check_storage_usage]
+    if not check_on("proxmox"):
+        pve_checks = []
+        try:  # still used quietly to find services by container name
+            pve.get("/version")
+        except Exception:
+            pve_ok = False
+    for check in pve_checks:
+        try:
+            results += check(pve)
+        except Exception as e:
+            pve_ok = False
+            results.append(finding(f"err.{check.__name__}", "info", f"{check.__name__.replace('check_', '').replace('_', ' ').title()}: not checked", scrub(e)))
+            if "token not set" in str(e) or "refused the token" in str(e):
+                break
+    if not pve_ok and pve_checks:
+        try:  # one check failing doesn't mean Proxmox is unreachable
+            pve.get("/version")
+            pve_ok = True
+        except Exception:
+            pass
+    groups = {check_internet: "internet", check_router_dns: "router_dns", check_pihole: "pihole", check_nas: "nas"}
+    for check in (check_internet, check_router_dns, check_pihole, check_nas):
+        if not check_on(groups[check]):
+            continue
+        try:
+            results += check()
+        except Exception as e:
+            results.append(finding(f"err.{check.__name__}", "info", f"{check.__name__} failed", scrub(e)))
+    if pve_ok:
+        refresh_map(pve)                 # dependency map: read-only, from the same Proxmox answers (cached per run)
+    if router_dns_unused(results, pve_ok):
+        for f in results:
+            if f["id"] == "dns.router.bad":
+                f.update(id="dns.router.unused", level="info",
+                         title=f["title"] + " (nothing in the lab uses it)",
+                         fix="No action needed while the nodes, DHCP and Pi-hole avoid the router for DNS.")
+    try:
+        if check_on("services"):
+            results += check_services(pve if pve_ok else None)
+    except Exception as e:
+        results.append(finding("err.services", "info", "Service checks failed", scrub(e)))
+    try:
+        results += check_node_reports(pve if pve_ok else None)
+    except Exception as e:
+        results.append(finding("err.nodes", "info", "Node reports not checked", scrub(e)))
+    try:
+        if check_on("arr_health"):
+            results += check_arr_health(service_addresses(pve if pve_ok else None))
+    except Exception as e:
+        results.append(finding("err.arr", "info", "Sonarr/Radarr/Prowlarr health not checked", scrub(e)))
+    try:
+        if check_on("versions"):
+            results += cached_versions(pve if pve_ok else None, force=FORCE_REFRESH.pop("versions", False))
+    except Exception as e:
+        results.append(finding("err.versions", "info", "Version watch failed", scrub(e)))
+    try:
+        if check_on("versions"):
+            results += check_node_updates(pve if pve_ok else None)
+    except Exception as e:
+        results.append(finding("err.nodeupd", "info", "Node updates not checked", scrub(e)))
+    if CFG.get("https", True) and TLS_PROBLEM:
+        results.append(finding("doctor.https", "warn", "The page is not using HTTPS", TLS_PROBLEM.get("error", ""),
+                               "Passwords and the login cookie travel unencrypted on your network until this is fixed.",
+                               "Settings → Access → Make a new certificate; if OpenSSL is missing: apt install openssl."))
+    if BIND_PROBLEM:
+        results.append(finding("doctor.bind", "warn", "The page could not use the network address set in Settings",
+                               BIND_PROBLEM["error"], "That address doesn't belong to this machine.",
+                               "Settings → Access → set an address this machine has, or 0.0.0.0 for all."))
+    for host in list(PIN_CHANGED):
+        results.append(finding(f"cluster.cert.{host}", "crit", f"Proxmox certificate of {host} changed - Lab Doctor stopped sending its keys there",
+                               cause="The node's certificate was renewed or replaced, or something on the network is pretending to be the node.",
+                               fix="If you renewed or replaced the certificate: Settings → Integrations → Proxmox → Trust new certificate. If you didn't, check the network before trusting it."))
+    registry = {f["id"]: f.pop("_action") for f in results if f.get("_action")}
+    FIX_REGISTRY.clear()
+    FIX_REGISTRY.update(registry)
+    results = [{k: scrub(v) for k, v in f.items()} for f in results]
+    try:
+        apply_dismissals(results)
+    except Exception as e:
+        print("dismissals:", e, flush=True)
+    try:
+        apply_maintenance(results)
+    except Exception as e:
+        print("maintenance:", e, flush=True)
+    try:
+        correlate(results)               # problems caused by another one (a node, NAS, storage, mount or container)
+    except Exception as e:
+        print("correlation:", e, flush=True)
+    results.sort(key=lambda f: LEVELS.get(f["level"], 9))
+    previous = {f["id"]: f for f in STATE["findings"] if f["level"] in ("warn", "crit")}
+    current = {f["id"]: f for f in results if f["level"] in ("warn", "crit")}
+    for fid in current.keys() - previous.keys():
+        log_event("PROBLEM", current[fid])
+    for fid in previous.keys() - current.keys():
+        log_event("CLEARED", previous[fid])
+    try:
+        if not RUNTIME["one_shot"]:
+            update_incidents(results)
+    except Exception as e:
+        print("incidents:", e, flush=True)
+    try:
+        process_alerts(results)
+    except Exception as e:
+        log_event("ALERT-ERROR", {"level": "info", "title": scrub(e)})
+    try:
+        ai_queue_problems(results)
+    except Exception as e:
+        log_event("AI-FAILED", {"level": "info", "title": scrub(e)})
+    if not RUNTIME["one_shot"]:
+        try:
+            prune_history()
+        except Exception as e:
+            print("history cleanup failed:", e, flush=True)
+    with LOCK:
+        STATE.update(findings=results, ran_at=time.time(), duration=time.time() - start, running=False)
+
+
+def scheduler():
+    while True:
+        try:
+            run_checks()
+        except Exception as e:
+            with LOCK:
+                STATE["running"] = False
+            print("check run failed:", e, flush=True)
+        # Wait in short steps and re-read the setting, so a new check time in Settings applies right away
+        # (a "Run checks now" in between also restarts the wait).
+        while True:
+            with LOCK:
+                last = STATE.get("ran_at") or time.time()
+            left = last + CFG.get("interval_seconds", 300) - time.time()
+            if left <= 0:
+                break
+            time.sleep(min(5, left))

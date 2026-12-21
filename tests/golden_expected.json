@@ -1,0 +1,437 @@
+{
+ "after_fix_has_stuck": false,
+ "after_logout": 401,
+ "alerts": [
+  {
+   "approve": true,
+   "level": "crit",
+   "message": "\u2022 Node n# is offline\n\u2022 LXC # stuckapp on n# is stopped but set to start on boot\n\u2022 n# memory #% used (#.# GB free)\n\u2022 Storage local on n# #% full (# GB free)\n\u2022 Fixed not answering\n\n\ud83d\udd27 One-click fix available: Start container # stuckapp.",
+   "title": "\ud83d\udd34 # homelab problems"
+  }
+ ],
+ "anon": {
+  "/": 200,
+  "/api/audit": 401,
+  "/api/fix/progress": 401,
+  "/api/report": 401,
+  "/api/session": 200,
+  "/api/settings": 401,
+  "/api/update": 401,
+  "/prompt": 401,
+  "/reporter/install.sh": 401
+ },
+ "anon_post": {
+  "/api/dismiss": 401,
+  "/run": 401,
+  "/test-alert": 401
+ },
+ "audit_chain_ok": true,
+ "audit_has_secret": false,
+ "audit_kinds": [
+  "alert",
+  "dismiss",
+  "fix.approved",
+  "fix.link.revoked",
+  "fix.offered",
+  "fix.result",
+  "fix.verified",
+  "integration.test",
+  "login",
+  "login.failed",
+  "maintenance.ended",
+  "maintenance.started",
+  "prompt.generated",
+  "settings.changed"
+ ],
+ "dismiss": 200,
+ "dismissed_ids": [
+  "node.n1.ram"
+ ],
+ "fix_again": 409,
+ "fix_approve": 200,
+ "fix_plan": {
+  "affects": "Only container # stuckapp. Nothing is changed in its settings.",
+  "fid": "guest.stopped.#",
+  "label": "Start container # stuckapp",
+  "recipe": "guest.start",
+  "steps": [
+   "Check again that container # stuckapp on n# is still stopped and set to start on boot",
+   "Ask Proxmox to start it (power token, start only)",
+   "Wait for Proxmox to report the start finished (up to # minutes)",
+   "Check it is running, then run all checks again"
+  ],
+  "where": "Proxmox node n#"
+ },
+ "fix_result": {
+  "ok": true,
+  "result": "Verified: the problem is gone.",
+  "steps": [
+   "Check again that container # stuckapp on n# is still stopped and set to start on boot",
+   "Ask Proxmox to start it (power token, start only)",
+   "Wait for Proxmox to report the start finished (up to # minutes)",
+   "Check it is running, then run all checks again",
+   "\u2713 Started and running.",
+   "Checking that it works",
+   "\u2713 Verified: the problem is gone"
+  ]
+ },
+ "fix_unknown": 409,
+ "integrations": [
+  [
+   "proxmox",
+   "set"
+  ],
+  [
+   "proxmoxpower",
+   "set"
+  ],
+  [
+   "homeassistant",
+   "set"
+  ],
+  [
+   "telegram",
+   "unset"
+  ],
+  [
+   "heartbeat",
+   "unset"
+  ],
+  [
+   "github",
+   "unset"
+  ],
+  [
+   "sonarr",
+   "set"
+  ],
+  [
+   "radarr",
+   "unset"
+  ],
+  [
+   "prowlarr",
+   "unset"
+  ],
+  [
+   "qbittorrent",
+   "unset"
+  ]
+ ],
+ "login": 200,
+ "login_no_header": 403,
+ "login_wrong": 401,
+ "logout": 200,
+ "maint_end": 200,
+ "maint_ids": [
+  "storage.full.local.n1"
+ ],
+ "maint_start": 200,
+ "maint_windows": [
+  "node n#"
+ ],
+ "power_token_gets": [],
+ "prompt": [
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "    Detail: No response from #.#.#.#:#.",
+  "    Detail: n# does not answer the cluster.",
+  "    Fix: Check n#'s power and network; guests on it are down.",
+  "    Fix: Check which guests use the most memory; consider moving one to another node.",
+  "    Fix: Proxmox \u2192 the storage \u2192 its content; remove old backups or images. Nothing is deleted automatically.",
+  "    Fix: Restart the container; if it fails again, check the share playbooks.",
+  "    Fix: Start it from Proxmox (n# \u2192 # \u2192 Start) and check its log if it stops again.",
+  "    Lab Doctor suspects: Backups, disk images or downloads filling it up.",
+  "    Lab Doctor suspects: Crashed, or stopped by hand and not started again.",
+  "    Lab Doctor suspects: Little room left; a new guest or a busy one may push the node into swap.",
+  "    Lab Doctor suspects: Power cut, crash or network cable.",
+  "    Lab Doctor suspects: Service stuck or its container lost its folders.",
+  "  #-#-# #:#:# ALERT-SENT [crit] \ud83d\udd34 # homelab problems (phone)",
+  "  #-#-# #:#:# PROBLEM [crit] Node n# is offline",
+  "  #-#-# #:#:# PROBLEM [warn] Fixed not answering",
+  "  #-#-# #:#:# PROBLEM [warn] LXC # stuckapp on n# is stopped but set to start on boot",
+  "  #-#-# #:#:# PROBLEM [warn] Storage local on n# #% full (# GB free)",
+  "  #-#-# #:#:# PROBLEM [warn] n# memory #% used (#.# GB free)",
+  "(Proxmox web shell of which node, or inside which container). Ask me for anything missing",
+  "- [CRIT] Node n# is offline",
+  "- [WARN] Fixed not answering",
+  "- [WARN] LXC # stuckapp on n# is stopped but set to start on boot",
+  "- [WARN] Storage local on n# #% full (# GB free)",
+  "- [WARN] n# memory #% used (#.# GB free)",
+  "I run a home lab and need help troubleshooting. Please explain the likely cause and give a safe,",
+  "Lab Doctor check run: # Dec # #:#",
+  "PROBLEMS FOUND:",
+  "Recent changes:",
+  "Setup: Proxmox VE with # nodes (n#, n#), # VMs and containers.",
+  "What I observe myself: <describe what you see here>",
+  "Working normally: All node root disks below the warning level; All Proxmox storages available; Newest backup ran # Dec #:#; WebApp answering (CT # on n#)",
+  "instead of guessing. Prefer the Proxmox web interface where possible.",
+  "step-by-step fix. I am not a command-line user: explain every command and where to run it"
+ ],
+ "prompt_has_secret": false,
+ "pve_posts": [
+  [
+   "POST",
+   "/nodes/n1/lxc/102/status/start",
+   "power"
+  ]
+ ],
+ "read_token_never_posts": true,
+ "report_keys": [
+  "ai_enabled",
+  "categories",
+  "dismissed",
+  "duration",
+  "events",
+  "findings",
+  "fix_state",
+  "fixes_ready",
+  "incidents",
+  "install_cmd",
+  "interval",
+  "maint_findings",
+  "maintenance",
+  "now",
+  "ran_at",
+  "reporters",
+  "running",
+  "setup",
+  "update_notes",
+  "version",
+  "version_interval",
+  "wizard"
+ ],
+ "run1": [
+  {
+   "cause": "Power cut, crash or network cable.",
+   "detail": "n# does not answer the cluster.",
+   "fix": "Check n#'s power and network; guests on it are down.",
+   "fix_label": null,
+   "id": "node.offline.n#",
+   "level": "crit",
+   "title": "Node n# is offline"
+  },
+  {
+   "cause": "Crashed, or stopped by hand and not started again.",
+   "detail": "",
+   "fix": "Start it from Proxmox (n# \u2192 # \u2192 Start) and check its log if it stops again.",
+   "fix_label": "Start container # stuckapp",
+   "id": "guest.stopped.#",
+   "level": "warn",
+   "title": "LXC # stuckapp on n# is stopped but set to start on boot"
+  },
+  {
+   "cause": "Little room left; a new guest or a busy one may push the node into swap.",
+   "detail": "",
+   "fix": "Check which guests use the most memory; consider moving one to another node.",
+   "fix_label": null,
+   "id": "node.n#.ram",
+   "level": "warn",
+   "title": "n# memory #% used (#.# GB free)"
+  },
+  {
+   "cause": "Backups, disk images or downloads filling it up.",
+   "detail": "",
+   "fix": "Proxmox \u2192 the storage \u2192 its content; remove old backups or images. Nothing is deleted automatically.",
+   "fix_label": null,
+   "id": "storage.full.local.n#",
+   "level": "warn",
+   "title": "Storage local on n# #% full (# GB free)"
+  },
+  {
+   "cause": "Service stuck or its container lost its folders.",
+   "detail": "No response from #.#.#.#:#.",
+   "fix": "Restart the container; if it fails again, check the share playbooks.",
+   "fix_label": null,
+   "id": "svc.Fixed",
+   "level": "warn",
+   "title": "Fixed not answering"
+  },
+  {
+   "cause": "",
+   "detail": "# spare-vm",
+   "fix": "",
+   "fix_label": null,
+   "id": "guests.stopped",
+   "level": "info",
+   "title": "# guests stopped on purpose (not start-on-boot)"
+  },
+  {
+   "cause": "",
+   "detail": "Paused on # Dec # while the cluster lost quorum twice; no silent-reporter alerts while paused.",
+   "fix": "Re-enable with \"node_reporters_enabled\": true in config.json once the reporter is lighter.",
+   "fix_label": null,
+   "id": "reporter.paused",
+   "level": "info",
+   "title": "Node reporters are paused"
+  },
+  {
+   "cause": "",
+   "detail": "",
+   "fix": "",
+   "fix_label": null,
+   "id": "disk.ok",
+   "level": "ok",
+   "title": "All node root disks below the warning level"
+  },
+  {
+   "cause": "",
+   "detail": "",
+   "fix": "",
+   "fix_label": null,
+   "id": "storage.ok",
+   "level": "ok",
+   "title": "All Proxmox storages available"
+  },
+  {
+   "cause": "",
+   "detail": "",
+   "fix": "",
+   "fix_label": null,
+   "id": "backup.recent",
+   "level": "ok",
+   "title": "Newest backup ran # Dec #:#"
+  },
+  {
+   "cause": "",
+   "detail": "",
+   "fix": "",
+   "fix_label": null,
+   "id": "svc.WebApp",
+   "level": "ok",
+   "title": "WebApp answering (CT # on n#)"
+  }
+ ],
+ "run2": [
+  {
+   "cause": "Power cut, crash or network cable.",
+   "detail": "n# does not answer the cluster.",
+   "fix": "Check n#'s power and network; guests on it are down.",
+   "fix_label": null,
+   "id": "node.offline.n#",
+   "level": "crit",
+   "title": "Node n# is offline"
+  },
+  {
+   "cause": "Crashed, or stopped by hand and not started again.",
+   "detail": "",
+   "fix": "Start it from Proxmox (n# \u2192 # \u2192 Start) and check its log if it stops again.",
+   "fix_label": "Start container # stuckapp",
+   "id": "guest.stopped.#",
+   "level": "warn",
+   "title": "LXC # stuckapp on n# is stopped but set to start on boot"
+  },
+  {
+   "cause": "Little room left; a new guest or a busy one may push the node into swap.",
+   "detail": "",
+   "fix": "Check which guests use the most memory; consider moving one to another node.",
+   "fix_label": null,
+   "id": "node.n#.ram",
+   "level": "warn",
+   "title": "n# memory #% used (#.# GB free)"
+  },
+  {
+   "cause": "Backups, disk images or downloads filling it up.",
+   "detail": "",
+   "fix": "Proxmox \u2192 the storage \u2192 its content; remove old backups or images. Nothing is deleted automatically.",
+   "fix_label": null,
+   "id": "storage.full.local.n#",
+   "level": "warn",
+   "title": "Storage local on n# #% full (# GB free)"
+  },
+  {
+   "cause": "Service stuck or its container lost its folders.",
+   "detail": "No response from #.#.#.#:#.",
+   "fix": "Restart the container; if it fails again, check the share playbooks.",
+   "fix_label": null,
+   "id": "svc.Fixed",
+   "level": "warn",
+   "title": "Fixed not answering"
+  },
+  {
+   "cause": "",
+   "detail": "# spare-vm",
+   "fix": "",
+   "fix_label": null,
+   "id": "guests.stopped",
+   "level": "info",
+   "title": "# guests stopped on purpose (not start-on-boot)"
+  },
+  {
+   "cause": "",
+   "detail": "Paused on # Dec # while the cluster lost quorum twice; no silent-reporter alerts while paused.",
+   "fix": "Re-enable with \"node_reporters_enabled\": true in config.json once the reporter is lighter.",
+   "fix_label": null,
+   "id": "reporter.paused",
+   "level": "info",
+   "title": "Node reporters are paused"
+  },
+  {
+   "cause": "",
+   "detail": "",
+   "fix": "",
+   "fix_label": null,
+   "id": "disk.ok",
+   "level": "ok",
+   "title": "All node root disks below the warning level"
+  },
+  {
+   "cause": "",
+   "detail": "",
+   "fix": "",
+   "fix_label": null,
+   "id": "storage.ok",
+   "level": "ok",
+   "title": "All Proxmox storages available"
+  },
+  {
+   "cause": "",
+   "detail": "",
+   "fix": "",
+   "fix_label": null,
+   "id": "backup.recent",
+   "level": "ok",
+   "title": "Newest backup ran # Dec #:#"
+  },
+  {
+   "cause": "",
+   "detail": "",
+   "fix": "",
+   "fix_label": null,
+   "id": "svc.WebApp",
+   "level": "ok",
+   "title": "WebApp answering (CT # on n#)"
+  }
+ ],
+ "run_no_header": 403,
+ "server_errors": [],
+ "settings_bad": [
+  400,
+  {
+   "error": "interval_seconds: must be between 60 and 3600"
+  }
+ ],
+ "settings_keys": [
+  "ai",
+  "approvals",
+  "checks",
+  "defaults",
+  "integrations",
+  "maint_groups",
+  "nas",
+  "nodes",
+  "pihole_ip",
+  "services",
+  "tls",
+  "values"
+ ],
+ "settings_ok": [
+  "interval_seconds"
+ ],
+ "test_power": "Token works and can only power guests on and off.",
+ "test_proxmox": "Proxmox answered (version #.#.#)"
+}

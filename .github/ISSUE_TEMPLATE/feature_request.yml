@@ -1,0 +1,15 @@
+name: Idea
+description: Suggest a check, an app, or an improvement
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What should Lab Doctor do, and what problem in your lab would it solve?
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else (optional)
