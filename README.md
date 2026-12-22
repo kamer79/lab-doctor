@@ -9,6 +9,14 @@ A small troubleshooting tool for a Proxmox homelab.
 It spots known failures, explains them in plain language with the known fix, alerts your phone,
 and builds a password-free report ("Generate prompt") to paste into an outside AI when needed.
 
+<p align="center">
+  <img src="docs/screenshots/overview.png" width="800" alt="Lab Doctor overview page: all checks green">
+</p>
+<p align="center">
+  <img src="docs/screenshots/root-cause.png" width="800" alt="Root-cause alert: Node pve1 is offline, affects 9 apps, with likely cause and known fix">
+</p>
+<p align="center"><sub>Screenshots from a demo lab with made-up nodes and apps. Top: everything healthy. Bottom: one node down, and the 9 apps it took with it shown as one problem with its cause and fix.</sub></p>
+
 **Rule: its checks only look. It changes something only when you click to approve it**, and only these:
 
 | Approved action | What it changes | Needs |
