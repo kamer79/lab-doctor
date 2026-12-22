@@ -209,6 +209,15 @@ Any earlier release can be restored from its tag.
 **On hold**
 - [ ] Lighter node reporters (no forced kills, longer interval, tested on one node first). Paused after the 16 Dec 2026 quorum losses
 
+How it was built (with AI)
+
+Lab Doctor was built with the help of AI, and I'd rather say so plainly.
+
+• Who did what: much of the code and the documents were written by Claude (Anthropic's AI assistant, through Claude Code) working with me. I decided what to build and in what order, set the rules it must keep (read-only by default, nothing changed without approval, no secrets in any log, nothing from my own lab in the repository), ran every version on my own Proxmox cluster, and approved every release. The commits say so too.
+• How it is checked: every change has to pass the automated tests (fake Proxmox, fake apps, fake Home Assistant; no real lab needed), a linter and a start-up test, here and on GitHub. Real problems from my lab became checks, tests and entries in LESSONS-LEARNED.md.
+• AI inside Lab Doctor is a different thing: the optional built-in AI runs a small model on the Lab Doctor machine only, is switched off by default, and only rewrites problems in plain words. Lab Doctor never calls a cloud AI; the outside-AI prompt is made only when you press the button, and it is scrubbed first.
+
+If you find something the AI and I got wrong, please open an issue.
 ---
 ## Support the project
 
