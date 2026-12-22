@@ -207,6 +207,7 @@ Any earlier release can be restored from its tag.
 - [x] 0.9.24 · Wizard asks for a fixed address for the Lab Doctor machine; first install on a fresh test container
 - [x] 0.9.25 · Fixes from the first container install: internet check works where ping isn't allowed, NAS check accepts NFS and backup server, wizard skips NAS that don't answer; prerequisites and field-by-field container steps in the docs
 - [x] **1.0.0 · First public release (MIT)**: tested end to end on a fresh container (installer, setup wizard, first checks, an update from the page); privacy check of every published file; the repository starts with one clean commit
+- [ ] Performance charts: CPU, memory, disk, network and load for each node and guest over the last hour, day, week or month, read from the history Proxmox already keeps (no extra database, same read-only token); a problem card links to the chart around the time it started
 - [ ] `catalog.json` of known apps and `playbooks/` of known failures that the community can extend
 - [ ] Built-in AI: keeps rewriting problems in plain words; judged on real incidents before it is called ready. Diagnosis stays rule-based; AI explains, never invents a fix
 - [ ] More one-click fixes (restart an app that stopped answering; NAS share remount recipe with a locked node helper)
