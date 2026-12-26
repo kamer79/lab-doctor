@@ -3,6 +3,7 @@ import datetime
 import json
 import os
 import re
+import subprocess
 import time
 import urllib.error
 import urllib.parse
@@ -606,6 +607,22 @@ def check_nas():
     return out
 
 
+def _on_offline_node(pve, match):
+    """The guest a service is found by (name contains `match`) when its node is offline, else None.
+    Its address can't be looked up then, but the service is clearly down, and the node explains it."""
+    if pve is None:
+        return None
+    try:
+        nodes = {n.get("node"): n.get("status") for n in pve.get("/cluster/resources?type=node")}
+        guests = pve.get("/cluster/resources?type=vm")
+    except Exception:
+        return None
+    g = next((g for g in guests if match in g.get("name", "").lower()), None)
+    if g and nodes.get(g.get("node")) not in (None, "online"):
+        return g
+    return None
+
+
 def check_services(pve):
     out = []
     discovered = {}
@@ -619,6 +636,14 @@ def check_services(pve):
         where = ""
         if not ip:
             match = next((v for k, v in discovered.items() if svc["match"] in k), None)
+            down = None if match else _on_offline_node(pve, svc["match"])
+            if down:
+                kind = "VM" if down["type"] == "qemu" else "CT"
+                out.append(finding(f"svc.{svc['name']}", "warn", f"{svc['name']} not answering (its node {down['node']} is offline)",
+                                   f"Its container ({kind} {down['vmid']}) is on {down['node']}, which is offline.",
+                                   f"{down['node']} is down.",
+                                   f"Bring {down['node']} back; {svc['name']} returns when its container starts."))
+                continue
             if not match:
                 why = ("Needs the Proxmox token to find its address." if pve is None
                        else "Its container is stopped or has a different name.")
@@ -794,6 +819,10 @@ def check_versions(pve):
         out += check_self_version()
     except Exception as e:
         out.append(finding("ver.self", "info", "Lab Doctor update check failed", scrub(e)))
+    try:
+        out += check_this_machine()
+    except Exception as e:
+        out.append(finding("ver.host", "info", "This machine's updates not checked", scrub(e)))
     addrs = service_addresses(pve)
     for name, addr in addrs.items():
         try:
@@ -815,6 +844,70 @@ def check_versions(pve):
             f = finding(f"ver.{name}", "ok", f"{name} {cur} is the latest")
             f.update(link=link, app=name, installed=str(cur), latest=str(cur))
             out.append(f)
+    return out
+
+
+HOST_PATHS = {"lists": "/var/lib/apt/lists", "boot": "/boot", "debian": "/etc/debian_version",
+              "reboot": "/run/reboot-required", "uu": "/var/lib/dpkg/info/unattended-upgrades.list"}
+LISTS_OLD_DAYS = 7
+
+
+def _host_run(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def check_this_machine(paths=None, run=None, now=None):
+    """1.1.0: the Debian system Lab Doctor itself runs on. Read only, no root: updates waiting (and which are
+    security fixes), when it last looked for updates, a restart still needed, automatic security updates on or off.
+    Lab Doctor never installs anything here; each finding says how to do it."""
+    p = dict(HOST_PATHS, **(paths or {}))
+    run = run or _host_run
+    now = now or time.time()
+    if not os.path.isdir(p["lists"]):
+        return []                                   # not Debian/apt: nothing to say
+    try:
+        with open(p["debian"]) as fh:
+            name = "Debian " + fh.read().strip()
+    except OSError:
+        name = "This machine"
+    root_steps = "Log in to this machine as root (su -), then run: apt update, then: apt upgrade."
+    out = []
+    stamps = [os.path.getmtime(os.path.join(p["lists"], f)) for f in os.listdir(p["lists"])
+              if f not in ("lock", "partial", "auxfiles") and os.path.isfile(os.path.join(p["lists"], f))]
+    days = int((now - max(stamps)) // 86400) if stamps else None
+    pending = [ln for ln in run(["apt", "list", "--upgradable"]).splitlines() if "/" in ln and "[upgradable" in ln]
+    security = [ln for ln in pending if "-security" in ln.split(" ")[0]]
+    if days is None or days >= LISTS_OLD_DAYS:
+        out.append(finding("ver.host.lists", "update",
+                           f"This machine hasn't looked for updates in {days} days" if days is not None
+                           else "This machine has never looked for updates",
+                           f"{name}. Lab Doctor's own computer can't know which fixes are waiting until it looks.",
+                           fix=root_steps))
+    if security:
+        out.append(finding("ver.host.security", "update", f"This machine: {len(security)} security update{'s' if len(security) != 1 else ''} waiting",
+                           f"{name}. " + ", ".join(ln.split("/")[0] for ln in security[:6]) + ("…" if len(security) > 6 else ""),
+                           fix=root_steps))
+    elif pending:
+        out.append(finding("ver.host.updates", "update", f"This machine: {len(pending)} update{'s' if len(pending) != 1 else ''} waiting",
+                           f"{name}. " + ", ".join(ln.split("/")[0] for ln in pending[:6]) + ("…" if len(pending) > 6 else ""),
+                           fix=root_steps))
+    running = os.uname().release if run is _host_run else run(["uname", "-r"]).strip()
+    kernels = [f for f in os.listdir(p["boot"]) if f.startswith("vmlinuz-")] if os.path.isdir(p["boot"]) else []
+    newest = max(kernels, key=lambda f: os.path.getmtime(os.path.join(p["boot"], f)), default=None)
+    if os.path.exists(p["reboot"]) or (newest and running and newest != f"vmlinuz-{running}"):
+        out.append(finding("ver.host.restart", "update", "This machine needs a restart to finish an update",
+                           f"{name}. A newer system core (kernel) is installed but not running yet.",
+                           fix="Restart this machine when convenient: Lab Doctor is off for about 2 minutes, then starts by itself."))
+    auto = os.path.exists(p["uu"]) and re.search(r'APT::Periodic::Unattended-Upgrade\s+"1"', run(["apt-config", "dump"]))
+    if not auto:
+        out.append(finding("ver.host.auto", "info", "This machine: automatic security updates are off",
+                           f"{name}. Debian can install security fixes by itself every day (never a new Debian version).",
+                           fix="As root: apt install unattended-upgrades, then: dpkg-reconfigure -plow unattended-upgrades, and answer Yes."))
+    if not out:
+        out.append(finding("ver.host.ok", "ok", f"This machine ({name}) is up to date, with automatic security updates on"))
     return out
 
 

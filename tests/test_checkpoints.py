@@ -98,9 +98,42 @@ class Checkpoints(unittest.TestCase):
         self.assertFalse(self.c.due(now + 60), "not again right away")
         self.core.CFG["audit_checkpoint_hours"] = 6
         self.assertTrue(self.c.due(now + 6 * 3600 + 1))
+        self.core.CFG["audit_checkpoint_hours"] = 168
         self.core.audit("settings.changed", title="Settings changed")
-        self.assertFalse(self.c.due(now + 300), "not more often than every 10 minutes")
-        self.assertTrue(self.c.due(now + 601))
+        self.assertFalse(self.c.due(now + 3 * 3600), "after a change: not more often than once a day")
+        self.assertTrue(self.c.due(now + 24 * 3600 + 1), "but sooner than the weekly one")
+
+    def test_a_proof_a_week_by_default(self):
+        self.core.CFG.pop("audit_checkpoint_hours", None)
+        self.records(2)
+        self.c.checkpoint_tick()
+        now = time.time()
+        self.assertFalse(self.c.due(now + 6 * 24 * 3600))
+        self.assertTrue(self.c.due(now + 7 * 24 * 3600 + 1))
+
+    def test_no_proof_when_nothing_changed(self):
+        self.records(2)
+        self.c.checkpoint_tick()
+        later = time.time() + 8 * 24 * 3600
+        self.c.checkpoint_tick(later)
+        self.assertEqual(len(self.sent), 1, "the diary didn't change, so no new message")
+        self.assertFalse(self.c.due(later + 60), "and it looks again only at the next turn")
+        self.records(1)
+        self.c.checkpoint_tick(later + 8 * 24 * 3600)
+        self.assertEqual(len(self.sent), 2, "something new happened: a new proof")
+
+    def test_message_is_plain_and_has_a_check_link(self):
+        self.core.CFG["page_url"] = "https://192.168.0.0:8443"
+        self.records(3)
+        self.c.checkpoint_tick()
+        text = self.sent[0]["text"]
+        self.assertTrue(text.startswith("🔏 Lab Doctor proof: nothing to do\n"))
+        line = text.splitlines()[1]
+        month, count, hsh = [x.strip() for x in line.replace("records", "").split("·")]
+        self.assertIn(f"Check now: https://192.168.0.0:8443/?proof={month}.{count}.{hsh}#audit", text)
+        for word in ("hash", "checkpoint", "rewritten"):
+            self.assertNotIn(word, text.lower(), "plain words only")
+        self.assertTrue(self.c.compare(line)["ok"])
 
     def test_failed_send_is_retried_after_an_hour(self):
         self.records(2)
@@ -159,11 +192,11 @@ class Checkpoints(unittest.TestCase):
         self.assertEqual(self.core.verify_audit(self.month()), (True, None), "the chain alone can't see this")
         r = self.c.compare(line)
         self.assertFalse(r["ok"])
-        self.assertIn("rewritten", r["text"])
+        self.assertIn("was changed", r["text"])
 
     def test_compare_refuses_text_that_is_not_a_checkpoint(self):
         self.assertFalse(self.c.compare("hello")["ok"])
-        self.assertIn("gone", self.c.compare("1999-05 · 3 records · 0123456789abcdef")["text"])
+        self.assertIn("is missing", self.c.compare("1999-05 · 3 records · 0123456789abcdef")["text"])
 
 
 if __name__ == "__main__":

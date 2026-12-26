@@ -12,7 +12,7 @@ Python 3 standard library only. Keys live in secrets.env (owner-only) and are sc
 import os
 import sys
 
-VERSION = "1.0.1"  # X.0.0 rebuild, X.Y.0 feature (CHANGELOG.md), X.Y.Z patch
+VERSION = "1.1.0"  # X.0.0 rebuild, X.Y.0 feature (CHANGELOG.md), X.Y.Z patch
 
 # Find the lab_doctor folder next to this file, even when started in isolated mode (python3 -I),
 # which is how the updater test-starts a new version.

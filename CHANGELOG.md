@@ -264,3 +264,12 @@ Lab Doctor watches a Proxmox homelab from a small separate machine: cluster and 
 - **What it does** is in the README; how each part came to be, with the real problems behind it, is in the 0.x notes above and in LESSONS-LEARNED.md
 - Since 0.9.25: the privacy test reads your own lab's names from `tests/private_words.txt`, a local file that is never published (in `.gitignore`), instead of keeping fingerprints of them in the repository; INSTALL.md's QDevice section is written for any cluster with an even number of nodes
 - Updates from the page work without any GitHub token. The development history before 1.0.0 stays private; this repository starts here
+
+## 1.1.0 — 2026-12-27
+- **"This machine" check:** Lab Doctor now also watches the Debian system it runs on: updates waiting (security fixes first), when it last looked for updates, a restart still needed after a new system core (kernel), and whether automatic security updates are on. Read only and without root: it never installs anything, and each finding says how to do it. Shown on the Updates tab, checked with the version watch.
+- **Proofs instead of "checkpoints":** the Telegram message is now written in plain words ("Lab Doctor proof: nothing to do"), with a **Check now** link that opens the Audit tab and checks it by itself. The Audit tab and Settings use the same words.
+- **Fewer proof messages:** one a week by default (was a day); after a fix, setting change or update, at most one a day; none when nothing new was written in the log. Installs that already chose an interval keep it (Settings → History and audit log).
+- **Apps found by name are grouped under a node that goes down.** An app with no fixed address used to show only "address not found" when its node went offline; it now shows "not answering (its node is offline)" under that node's problem, like the others.
+- **Install on your phone:** the page can now be added as an app (Chrome → Install), with its own icon and no browser bar. The phone must trust Lab Doctor's certificate first (Settings → HTTPS → Download Lab Doctor CA).
+- **Roadmap:** update guides for each app, assisted updates (snapshot first, one-click rollback), and why automatic updates are on hold.
+- Tests: 14 new (the "This machine" check, proofs: weekly, at most daily after a change, none when nothing changed, plain message with a working link; a node going down takes an app found by name with it; the phone app description and icons)

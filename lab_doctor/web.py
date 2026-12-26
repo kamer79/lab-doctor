@@ -93,9 +93,15 @@ def report():
     return data
 
 
+MANIFEST = {"name": "Lab Doctor", "short_name": "Lab Doctor", "id": "/", "start_url": "/", "scope": "/", "display": "standalone",
+            "background_color": "#0D1B2A", "theme_color": "#0D1B2A",
+            "icons": [{"src": "/logo.png", "sizes": "192x192", "type": "image/png"},
+                      {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
+
 PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Lab Doctor · Lab Next Door</title>
 <link rel="icon" type="image/png" href="/logo.png"><meta name="theme-color" content="#0D1B2A">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/logo.png">
 <style>
 :root{--brand:#378ADD;--brand2:#F5800A;--bg:#0d1117;--panel:#161b22;--panel2:#1c232c;--line:#30363d;--text:#e6edf3;--mute:#8b949e;
 --crit:#f85149;--warn:#d29922;--update:#a371f7;--info:#58a6ff;--ok:#3fb950}
@@ -180,6 +186,8 @@ input,select{font:inherit;background:#010409;color:var(--text);border:1px solid 
 </main><footer>🩺 Lab Doctor · a <a href="https://kamer79.github.io/labnextdoor/" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none"><b>Lab Next Door</b></a> project · by Karim Amer<br><b>Build. Break. Learn.</b><div><a class="support" href="https://paypal.me/KarimAmer914" target="_blank" rel="noopener noreferrer"><span class="sup-icon">☕</span><span><b>Support via PayPal</b><small>If Lab Doctor helps your lab, buy me a coffee</small></span></a></div></footer><div class="toast" id="toast"></div>
 <script>
 let R=null, TAB=location.hash.slice(1)||'overview', HF='all';
+let PROOF=(()=>{const m=/^(\d{4}-\d{2})\.(\d+)\.([0-9a-f]{16})$/.exec(new URLSearchParams(location.search).get('proof')||'');return m?m[1]+' · '+m[2]+' records · '+m[3]:''})();
+if(PROOF)TAB='audit';
 const RANK={crit:0,warn:1,update:2,info:3,ok:4};
 const $=id=>document.getElementById(id);
 function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(v==null||v===false)continue;if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else e.setAttribute(k,v)}for(const c of kids.flat()){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(c))}return e}
@@ -380,7 +388,7 @@ async function runNow(){await fetch('/run',{method:'POST',headers:{'X-Lab-Doctor
 let AM=null;
 async function auditTab(month){const box=$('tab-audit');box.dataset.loaded=1;const d=await(await fetch('/api/audit'+(month||AM?'?month='+(month||AM):''))).json();AM=d.month;
  const K={'ai.summary':['ok','🤖 AI summary'],'ai.summary.failed':['crit','🤖 AI failed'],'alert':['update','🔔 Alert'],'prompt.generated':['','📋 Prompt'],'escalation.round':['warn','↔ Escalation'],
- 'settings.changed':['warn','⚙️ Settings'],'secret.set':['warn','🔑 Key saved'],'secret.removed':['warn','🔑 Disconnected'],'integration.test':['','🧪 Test'],'login':['','🔓 Login'],'login.failed':['crit','🔒 Wrong password'],'audit.pruned':['','🗂️ Cleanup'],'update.started':['update','⬆️ Update'],'update.installed':['update','⬆️ Update'],'update.finished':['ok','⬆️ Updated'],'update.failed':['crit','⬆️ Update failed'],'update.rollback':['warn','↩️ Roll back'],'fix.offered':['','🔧 Fix offered'],'fix.approved':['warn','🔧 Fix approved'],'fix.verified':['ok','✓ Fix verified'],'fix.unverified':['crit','✗ Fix not confirmed'],'fix.result':['ok','🔧 Fix result'],'dismiss':['','🙈 Dismissed'],'dismiss.ended':['','👁️ Back on the list'],'maintenance.started':['warn','🛠 Maintenance'],'maintenance.ended':['ok','🛠 Maintenance over'],'fix.link.revoked':['','🔧 Link closed'],'pin.learned':['','🔒 Certificate remembered'],'pin.mismatch':['crit','🔒 Certificate changed'],'pin.trusted':['warn','🔒 Certificate trusted'],'update.copy_failed':['crit','⬆️ Install failed'],'access.denied':['','🔒 Refused'],'tls.certificate':['warn','🔒 HTTPS certificate'],'tls.ca':['warn','🔒 Lab Doctor CA'],'audit.checkpoint':['','🔏 Checkpoint']};
+ 'settings.changed':['warn','⚙️ Settings'],'secret.set':['warn','🔑 Key saved'],'secret.removed':['warn','🔑 Disconnected'],'integration.test':['','🧪 Test'],'login':['','🔓 Login'],'login.failed':['crit','🔒 Wrong password'],'audit.pruned':['','🗂️ Cleanup'],'update.started':['update','⬆️ Update'],'update.installed':['update','⬆️ Update'],'update.finished':['ok','⬆️ Updated'],'update.failed':['crit','⬆️ Update failed'],'update.rollback':['warn','↩️ Roll back'],'fix.offered':['','🔧 Fix offered'],'fix.approved':['warn','🔧 Fix approved'],'fix.verified':['ok','✓ Fix verified'],'fix.unverified':['crit','✗ Fix not confirmed'],'fix.result':['ok','🔧 Fix result'],'dismiss':['','🙈 Dismissed'],'dismiss.ended':['','👁️ Back on the list'],'maintenance.started':['warn','🛠 Maintenance'],'maintenance.ended':['ok','🛠 Maintenance over'],'fix.link.revoked':['','🔧 Link closed'],'pin.learned':['','🔒 Certificate remembered'],'pin.mismatch':['crit','🔒 Certificate changed'],'pin.trusted':['warn','🔒 Certificate trusted'],'update.copy_failed':['crit','⬆️ Install failed'],'access.denied':['','🔒 Refused'],'tls.certificate':['warn','🔒 HTTPS certificate'],'tls.ca':['warn','🔒 Lab Doctor CA'],'audit.checkpoint':['','🔏 Proof']};
  const line=r=>r.kind==='alert'?`${r.channel}: ${r.title}`+(r.ok?'':' — FAILED'):r.kind.startsWith('ai.')?`${r.title} (${r.model}${r.seconds?', '+r.seconds+' s':''})`:r.kind==='prompt.generated'?'Prompt generated for an outside AI':(r.title||'');
  const rows=d.records.map(r=>{const[c,n]=K[r.kind]||['',r.kind];const det=el('pre',{class:'x',style:'white-space:pre-wrap;margin:6px 0 0;font-size:12px'},JSON.stringify(Object.fromEntries(Object.entries(r).filter(([k])=>!['ts','kind','hash','prev'].includes(k))),null,2));
   const tr=el('details',{class:'section',style:'margin:6px 0'},el('summary',{},el('span',{style:'color:var(--mute);font-weight:400;white-space:nowrap'},r.ts.slice(5,16).replace('T',' ')),el('span',{class:'tag '+c},n),el('span',{style:'font-weight:400'},line(r))),el('div',{class:'row',style:'display:block'},det,el('div',{class:'hint'},'Record '+r.hash+' · follows '+r.prev)));return tr});
@@ -390,13 +398,14 @@ async function auditTab(month){const box=$('tab-audit');box.dataset.loaded=1;con
   auditCompare(d.checkpoints),
   ...(rows.length?rows:[el('div',{class:'empty'},'No records this month yet.')]))}
 function auditCompare(c){const cp=c||{},last=cp.last;
- const st=!cp.telegram?'🔏 Checkpoints need Telegram (Settings → Integrations).':!cp.on?'🔏 Checkpoints are switched off (Settings → History and audit log).':
-  last?('🔏 Last checkpoint '+new Date(last.at*1000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})+(last.ok?' sent to Telegram: '+last.line:' — not sent; tried again within an hour')):'🔏 The first checkpoint goes to Telegram within 5 minutes.';
- const inp=el('input',{placeholder:'Paste a checkpoint, e.g. 2026-12 · 154 records · a1b2c3d4e5f60718',style:'flex:1;min-width:220px'}),out=el('div',{class:'hint',style:'margin:6px 0 0'});
+ const st=!cp.telegram?'🔏 Proofs need Telegram (Settings → Integrations).':!cp.on?'🔏 Proofs are switched off (Settings → History and audit log).':
+  last?('🔏 Last proof '+new Date(last.at*1000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})+(last.ok?' sent to Telegram: '+last.line:' — not sent; tried again within an hour')):'🔏 The first proof goes to Telegram within 5 minutes.';
+ const inp=el('input',{placeholder:'Paste the second line of a proof, e.g. 2026-12 · 154 records · a1b2c3d4e5f60718',style:'flex:1;min-width:220px'}),out=el('div',{class:'hint',style:'margin:6px 0 0'});
  const go=async()=>{if(!inp.value.trim())return;const[ok,r]=await api('/api/audit/compare',{line:inp.value});out.textContent=ok?(r.ok?'✓ ':'⚠️ ')+r.text:(r.error||'Failed');out.style.color=ok&&r.ok?'var(--ok)':'var(--crit)'};
  inp.onkeydown=e=>{if(e.key==='Enter')go()};
- return el('details',{class:'section',style:'margin:6px 0 10px'},el('summary',{},st),
-  el('p',{class:'hint'},'A checkpoint is a short line sent silently to your Telegram: month, number of records, latest hash. If anyone rewrites or shortens this log, it won\'t match your copy any more. Lab Doctor never edits or deletes these messages; someone holding the bot token could (Telegram marks an edited message “edited”, and deleting works only for about 48 hours), so forward one now and then to Saved Messages, where the bot can\'t reach it. Paste the line from any checkpoint message to compare:'),
+ const auto=!!PROOF;if(auto){inp.value=PROOF;PROOF='';try{history.replaceState(null,'',location.pathname+'#audit')}catch(e){}setTimeout(go,0)}
+ return el('details',Object.assign({class:'section',style:'margin:6px 0 10px'},auto?{open:''}:{}),el('summary',{},st),
+  el('p',{class:'hint'},'This log is Lab Doctor\'s diary of everything it does. Now and then it sends a proof to your Telegram: a short message showing what the diary looked like at that moment. If anyone ever changes or deletes part of the diary, it won\'t match your proofs any more. You don\'t need to do anything: just keep the messages. To check, tap “Check now” in a proof message, or paste its second line here. Optional: forward a proof now and then to yourself in Telegram (the “Saved Messages” chat, with the 🔖 icon); there, nobody else can delete it.'),
   el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},inp,el('button',{onclick:go},'Compare')),out)}
 let S=null;
 async function api(path,body){const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'X-Lab-Doctor':'1','Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
@@ -496,8 +505,8 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
  const hist=panel('🗂️ History and audit log','The audit log is always on and can\'t be switched off here. You can only choose how long old months are kept.',
   fld('Keep event history',opts('set-ev',v.events_keep_days??0,[[0,'Forever'],[30,'30 days'],[90,'90 days'],[180,'6 months'],[365,'1 year']])),
   fld('Keep audit log',opts('set-au',v.audit_keep_months??0,[[0,'Forever'],[12,'12 months'],[24,'2 years'],[36,'3 years']])),
-  fld('Send audit checkpoints to Telegram',sw('set-cp',v.audit_checkpoints??true),'silent; proves later that the log wasn\'t rewritten'),
-  fld('Checkpoint every',opts('set-cph',v.audit_checkpoint_hours??24,[[6,'6 hours'],[12,'12 hours'],[24,'day'],[168,'week']]),'and about 10 minutes after a fix, setting change or update'),
+  fld('Send a proof of the audit log to Telegram',sw('set-cp',v.audit_checkpoints??true),'silent; lets you check later that nobody changed the log'),
+  fld('Send a proof every',opts('set-cph',v.audit_checkpoint_hours??168,[[6,'6 hours'],[12,'12 hours'],[24,'day'],[168,'week']]),'after a fix, setting change or update, at most one a day; none when nothing changed'),
   el('button',{class:'primary',onclick:e=>saveSettings({events_keep_days:+val('set-ev'),audit_keep_months:+val('set-au'),audit_checkpoints:on('set-cp'),audit_checkpoint_hours:+val('set-cph')},e.target)},'Save history'));
  box.replaceChildren(el('div',{style:'display:flex;align-items:center;gap:8px'},el('h2',{style:'margin:6px 0'},'Integrations'),
    el('button',{style:'margin-left:auto',title:'Connect Proxmox and find your apps step by step',onclick:()=>wizOpen()},'🧭 Setup wizard'),
@@ -781,7 +790,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
-    PUBLIC_GET = ("/", "/logo.png", "/favicon.ico", "/api/session")
+    PUBLIC_GET = ("/", "/logo.png", "/favicon.ico", "/icon-512.png", "/manifest.webmanifest", "/api/session")
 
     def _secure(self):
         """Cookies sent over HTTPS are marked Secure, so a browser never sends them over plain HTTP."""
@@ -815,14 +824,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self._view_ok():
             return
-        if self.path == "/":
+        if self.path == "/" or self.path.startswith("/?proof="):      # a proof's "Check now" link opens the page
             self._send(200, PAGE)
         elif self.path == "/reporter/install.sh":
             SECRETS.update(load_secrets())
             self._send(200, installer_script(), "text/x-shellscript; charset=utf-8")
-        elif self.path in ("/logo.png", "/favicon.ico"):
+        elif self.path == "/manifest.webmanifest":     # lets a phone install the page as an app (1.1.0)
+            self._send(200, json.dumps(MANIFEST), "application/manifest+json")
+        elif self.path in ("/logo.png", "/favicon.ico", "/icon-512.png"):
             try:
-                with open(os.path.join(BASE, "assets", "lnd-logo.png"), "rb") as fh:
+                with open(os.path.join(BASE, "assets", "lnd-logo-512.png" if self.path == "/icon-512.png" else "lnd-logo.png"), "rb") as fh:
                     data = fh.read()
                 self.send_response(200)
                 self.send_header("Content-Type", "image/png")

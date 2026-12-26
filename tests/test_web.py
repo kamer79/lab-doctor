@@ -56,6 +56,18 @@ class Server(unittest.TestCase):
             self.assertEqual(c.call(path, {})[0], 401, path)
         self.assertEqual(c.call("/")[0], 200, "the page shell itself loads (it shows the login)")
 
+    def test_phone_can_install_the_page_as_an_app(self):
+        """1.1.0: a manifest with a name, start page and 192 px and 512 px icons, readable without login."""
+        c = Client(self.base)
+        code, m = c.call("/manifest.webmanifest")
+        self.assertEqual(code, 200)
+        self.assertEqual((m["name"], m["start_url"], m["display"]), ("Lab Doctor", "/", "standalone"))
+        self.assertEqual({i["sizes"] for i in m["icons"]}, {"192x192", "512x512"})
+        for icon in m["icons"]:
+            self.assertEqual(c.call(icon["src"])[0], 200, icon["src"])
+        self.assertIn('rel="manifest"', c.call("/")[1])
+        self.assertEqual(c.call("/?proof=2026-12.5.0123456789abcdef")[0], 200, "a proof's Check now link opens the page")
+
     def test_map_after_login(self):
         c = Client(self.base)
         c.call("/api/login", {"password": PASSWORD})

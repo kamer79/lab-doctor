@@ -31,7 +31,7 @@ CHECK_GROUPS = [
     ("nas", "NAS reachable"),
     ("services", "Services answering"),
     ("arr_health", "Sonarr / Radarr / Prowlarr health pages"),
-    ("versions", "Version watch (apps and Lab Doctor itself)"),
+    ("versions", "Version watch (apps, Lab Doctor and the machine it runs on)"),
 ]
 
 
@@ -413,7 +413,7 @@ def settings_view():
         "values": {k: CFG.get(k) for k in SETTINGS_FIELDS},
         "defaults": {"interval_seconds": 300, "alerts_enabled": True, "alert_after_runs": 2, "realert_cooldown_minutes": 60,
                      "critical_reminder_hours": 6, "node_reporters_enabled": False, "fix_phone_approval": True, "require_login_to_view": True, "session_hours": 8, "bind_address": "0.0.0.0", "https": True, "https_port": 8443, "disk_warn_pct": 85,
-                     "backup_max_age_days": 8, "ram_warn_pct": 90, "storage_warn_pct": 85, "speed_interval_minutes": 60, "version_interval_seconds": 21600, "events_keep_days": 0, "audit_keep_months": 0, "audit_checkpoints": True, "audit_checkpoint_hours": 24},
+                     "backup_max_age_days": 8, "ram_warn_pct": 90, "storage_warn_pct": 85, "speed_interval_minutes": 60, "version_interval_seconds": 21600, "events_keep_days": 0, "audit_keep_months": 0, "audit_checkpoints": True, "audit_checkpoint_hours": 168},
         "checks": [{"id": g, "name": n, "on": check_on(g)} for g, n in CHECK_GROUPS],
         "services": CFG.get("services", []),
         "nas": CFG.get("nas", []),

@@ -12,7 +12,7 @@ Useful to include: the Lab Doctor version (page header), what someone could do, 
 - **Proxmox** is read with a token that has only the PVEAuditor role. The setup wizard refuses a token that can change anything. Fixes use a second token that can only power guests on and off, and run only after the owner approves each one.
 - **Proxmox certificates:** keys are sent only to a node whose certificate was compared by the owner, read from the cluster, checked against the cluster CA, or remembered on first contact; a changed certificate stops all key traffic to that node.
 - **The page** uses HTTPS with its own certificate authority, limited to home-network addresses and local names. Viewing and changing anything needs the admin password, which is set on the machine itself.
-- **The audit log** records every change, approval, update and login in a hash chain; optional checkpoints keep a copy of its latest hash in Telegram.
+- **The audit log** records every change, approval, update and login in a hash chain; optional "proofs" (checkpoints) keep a copy of its latest hash in Telegram, with a link that checks the log against it.
 - **Updates** come from this repository's release tags, are tested before they are installed, and can be rolled back.
 
 ## Out of scope

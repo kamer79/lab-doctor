@@ -59,6 +59,24 @@ class Correlation(unittest.TestCase):
         self.assertNotIn("root", svc, "a hidden cause must not hide what it affects")
 
 
+class ServiceFoundByName(unittest.TestCase):
+    """1.1.0: a service found by its container's name (no fixed address) used to say only "address not found"
+    when its node went down, so it wasn't tied to the node."""
+    def test_node_down_explains_a_service_found_by_name(self):
+        m = reset({"services": [{"name": "Media", "match": "media", "port": lab().app_port}]})
+        lab().scenario["guests"].append({"type": "lxc", "vmid": 120, "name": "media", "node": "n2", "status": "unknown", "onboot": 1})
+        f = run(m)
+        svc = f["svc.Media"]
+        self.assertEqual(svc["level"], "warn")
+        self.assertIn("n2 is offline", svc["title"])
+        self.assertEqual(svc.get("root"), "node.offline.n2", "the node going down is the cause")
+
+    def test_a_stopped_container_on_a_running_node_is_unchanged(self):
+        m = reset({"services": [{"name": "Media", "match": "media", "port": lab().app_port}]})
+        lab().scenario["guests"].append({"type": "lxc", "vmid": 120, "name": "media", "node": "n1", "status": "stopped", "onboot": 0})
+        self.assertEqual(run(m)["svc.Media"]["level"], "info", "a container someone stopped on purpose is not a new problem")
+
+
 class OneAlert(unittest.TestCase):
     def test_one_alert_names_what_is_affected(self):
         m = reset({"alert_after_runs": 1})
