@@ -233,3 +233,16 @@ class PreviousUpdaterInstallsThisRelease(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpdateCardLeadsToTheUpdate(unittest.TestCase):
+    """1.1.1: the "Lab Doctor x → y available" card has a button to the update screen, and its notes are plain text."""
+    def test_release_notes_are_plain_text(self):
+        notes = ld().diagnostics.changelog_since(
+            "## 1.0.0 — old\n- old\n## 99.0.0 — new\n- **Bold thing:** uses `code` here\n", "1.0.0")
+        self.assertEqual(notes, "99.0.0:\n  - Bold thing: uses code here")
+
+    def test_card_has_a_button_to_the_update_screen(self):
+        page = ld().web.PAGE
+        self.assertIn("⬆ Update Lab Doctor", page)
+        self.assertIn("function goUpdate()", page)

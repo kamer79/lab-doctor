@@ -778,7 +778,7 @@ def changelog_since(text, current):
                 lines.append(f"{m.group(1)}:")
             continue
         if keep and line.strip().startswith("- "):
-            lines.append("  " + line.strip())
+            lines.append("  " + line.strip().replace("**", "").replace("`", ""))   # plain text: the page shows no Markdown
     return "\n".join(lines)
 
 
@@ -808,7 +808,7 @@ def check_self_version():
         notes = ""
     f = finding("ver.self", "update", f"Lab Doctor {VERSION} → {latest} available",
                 notes or "See CHANGELOG.md in the repo.",
-                fix="Settings → Lab Doctor version → Update now (needs the Settings password).")
+                fix="Tap ⬆ Update Lab Doctor below (needs the Settings password). You see what changed first, and can roll back.")
     f["link"] = f"https://github.com/{repo}/blob/v{latest}/CHANGELOG.md"
     return [f]
 

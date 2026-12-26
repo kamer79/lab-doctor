@@ -87,6 +87,7 @@ class Https(unittest.TestCase):
         status, h, body = self.https("GET", "/ca.crt")
         self.assertEqual(status, 200)
         self.assertIn("lab-doctor-ca.crt", h["Content-Disposition"])
+        self.assertEqual(h["Content-Type"], "application/octet-stream", "Android must save it, not hand it to the system")
         with open(os.path.join(self.work, "tls", "ca-cert.pem"), "rb") as f:
             self.assertEqual(body, f.read())
         self.assertNotIn(b"PRIVATE KEY", body)

@@ -128,6 +128,7 @@ main{max-width:1100px;margin:auto;padding:16px}
 .tile .n{font-size:13px;color:var(--mute)}.tile .s{font-size:16px;font-weight:600;margin-top:2px}
 h2{font-size:13px;margin:22px 0 8px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
 .card{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--info);border-radius:10px;padding:10px 14px;margin:8px 0}
+.flash{outline:2px solid var(--update);outline-offset:6px;border-radius:8px}
 .card.crit{border-left-color:var(--crit)}.card.warn{border-left-color:var(--warn)}.card.update{border-left-color:var(--update)}
 .card .t{font-weight:600}.card .ai{background:rgba(55,138,221,.10);border-left:2px solid var(--brand);padding:6px 10px;border-radius:6px;margin:6px 0}.card .ai.muted{color:var(--mute);font-size:13px}.card .k{color:var(--mute)}.card .l{margin-top:4px;font-size:14px;white-space:pre-line}
 .section{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:10px 0;overflow:hidden}
@@ -203,6 +204,7 @@ function card(f){const c=el('div',{class:'card '+f.level},el('div',{class:'t'},f
  if(f.detail)c.append(el('div',{class:'l'},f.detail));
  if(f.cause)c.append(el('div',{class:'l'},el('span',{class:'k'},'Likely cause: '),f.cause));
  if(f.fix)c.append(el('div',{class:'l'},el('span',{class:'k'},'Known fix: '),f.fix));
+ if(f.id==='ver.self'&&f.level==='update')c.append(el('div',{class:'l'},el('button',{class:'small primary',onclick:goUpdate},'⬆ Update Lab Doctor'),' '));
  if(f.link&&f.link.startsWith('https://'))c.append(el('div',{class:'l'},el('a',{href:f.link,target:'_blank',rel:'noopener'},'Release notes ↗')));const fb=fixBox(f);if(fb)c.append(fb);if(['warn','crit','update'].includes(f.level))c.append(el('div',{class:'l',style:'text-align:right'},el('button',{class:'small',title:'Hide this until it clears and comes back, or becomes critical',onclick:e=>dismissF(f,e.target)},'Dismiss')));return c}
 function row(f){const t=el('div',{},el('div',{},f.title));const x=[f.detail,f.cause&&('Likely cause: '+f.cause),f.fix&&('Known fix: '+f.fix)].filter(Boolean).join('\n');
  if(x)t.append(el('div',{class:'x'},x));return el('div',{class:'row'},el('span',{class:'dot '+f.level}),t)}
@@ -529,7 +531,11 @@ function drawUpd(){const box=$('updbox');if(!box||!U)return;const newer=U.latest
   kids.push(el('div',{class:'f',style:'margin-top:8px'},el('label',{},'Roll back to'),sel,
    el('button',{disabled:U.busy?'':null,onclick:async()=>{const b=U.backups.find(x=>x.name===sel.value);if(!confirm('Put back v'+b.version+'? Lab Doctor restarts.'))return;const[ok,d]=await api('/api/update/rollback',{backup:sel.value});if(!ok)return toast(d.error||'Failed');U=d;drawUpd();watchUpd()}},'Roll back')))}
  kids.push(el('p',{class:'hint'},'Lab Doctor never updates by itself. Each update and roll back is recorded in the Audit tab.'));
- box.replaceChildren(...kids)}
+ box.replaceChildren(...kids);
+ if(GO_UPD&&!newer&&!U.busy&&!GO_UPD_CHECKED){GO_UPD_CHECKED=true;api('/api/update/check',{}).then(([ok,d])=>{if(ok){U=d}drawUpd()});return}
+ if(GO_UPD){GO_UPD=false;GO_UPD_CHECKED=false;box.scrollIntoView({behavior:'smooth',block:'center'});box.classList.add('flash');setTimeout(()=>box.classList.remove('flash'),2500)}}
+let GO_UPD=false,GO_UPD_CHECKED=false;   // the update card's button: check GitHub if needed, then show the update screen
+function goUpdate(){GO_UPD=true;TAB='settings';location.hash='settings';$('tab-settings').dataset.loaded='';render()}
 function vt(v){return v.split('.').map(Number).reduce((a,n)=>a*1000+n,0)}
 function newerOf(d){return d.latest&&vt(d.latest)>vt(d.current)}
 function watchUpd(){const start=U.current;let n=0,fails=0;const t=setInterval(async()=>{n++;try{const r=await fetch('/api/report');if(r.ok){const d=await r.json();
@@ -816,7 +822,10 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 return self._send(404, "Not found")
             self.send_response(200)
-            self.send_header("Content-Type", "application/x-x509-ca-cert")
+            # A plain download (1.1.1): with the certificate type, Chrome on Android 11+ hands the file to Android,
+            # which refuses it ("must be installed in Settings") and the file is never saved. Saved, it installs
+            # from Settings → Encryption & credentials → Install a certificate → CA certificate.
+            self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Content-Disposition", 'attachment; filename="lab-doctor-ca.crt"')
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
