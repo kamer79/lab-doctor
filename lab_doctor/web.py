@@ -536,6 +536,7 @@ function drawUpd(){const box=$('updbox');if(!box||!U)return;const newer=U.latest
  if(GO_UPD){GO_UPD=false;GO_UPD_CHECKED=false;box.scrollIntoView({behavior:'smooth',block:'center'});box.classList.add('flash');setTimeout(()=>box.classList.remove('flash'),2500)}}
 let GO_UPD=false,GO_UPD_CHECKED=false;   // the update card's button: check GitHub if needed, then show the update screen
 function goUpdate(){GO_UPD=true;TAB='settings';location.hash='settings';$('tab-settings').dataset.loaded='';render()}
+function caUrl(t){return (t.http_port?'http://'+location.hostname+':'+t.http_port:location.origin)+'/ca.crt'}
 function vt(v){return v.split('.').map(Number).reduce((a,n)=>a*1000+n,0)}
 function newerOf(d){return d.latest&&vt(d.latest)>vt(d.current)}
 function watchUpd(){const start=U.current;let n=0,fails=0;const t=setInterval(async()=>{n++;try{const r=await fetch('/api/report');if(r.ok){const d=await r.json();
@@ -625,10 +626,11 @@ function tlsBox(){const t=S.tls||{};if(!t.fingerprint&&!t.problem)return null;
    el('div',{},'Install the Lab Doctor CA and the browser warning goes away for good, even after the page certificate renews. It can only vouch for home-network addresses and local names, never for real websites.'),
    el('div',{style:'margin-top:4px'},'CA fingerprint (SHA-256) — browsers and phones show this one:'),mono(ca.fingerprint),
    el('div',{style:'margin-top:4px'},'Thumbprint (SHA-1) — Windows shows this one in its install warning:'),mono(ca.sha1||''),
-   el('a',{href:'/ca.crt',download:'lab-doctor-ca.crt'},el('button',{class:'small',style:'margin-top:6px'},'⬇ Download Lab Doctor CA')),
+   el('a',{href:caUrl(t),target:'_blank',rel:'noopener'},el('button',{class:'small',style:'margin-top:6px'},'⬇ Download Lab Doctor CA')),
+   el('div',{style:'margin-top:4px'},'If the download doesn\'t start, type this address in the browser: ',el('b',{},caUrl(t)),'. Chrome may say the file is from an insecure connection: choose Keep (or Download anyway); you check its fingerprint after installing.'),
    el('details',{style:'margin-top:6px'},el('summary',{},'How to install it'),
     el('div',{},el('b',{},'Windows (Chrome, Edge): '),'open the downloaded lab-doctor-ca.crt → Install Certificate… → Current User → Next → "Place all certificates in the following store" → Browse… → Trusted Root Certification Authorities → OK → Next → Finish → Yes. Close the browser completely and open the page again.'),
-    el('div',{style:'margin-top:4px'},el('b',{},'Android: '),'Settings → Security (or Security & privacy) → More security settings → Encryption & credentials → Install a certificate → CA certificate → Install anyway → pick lab-doctor-ca.crt from Downloads. Menu names differ a little between phone makers; search Settings for "CA certificate".'),
+    el('div',{style:'margin-top:4px'},el('b',{},'Android: '),'Settings → Security (or Security & privacy) → More security settings → Encryption & credentials → Install a certificate → CA certificate → Install anyway → pick lab-doctor-ca.crt from Downloads. Menu names differ a little between phone makers; search Settings for "CA certificate". Then check it: Encryption & credentials → Trusted credentials → User → Lab Doctor CA: its SHA-256 fingerprint must be the one above. If it isn\'t, remove it, because the file was changed on the way.'),
     el('div',{style:'margin-top:4px'},el('b',{},'Firefox: '),'it keeps its own list: Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import… → tick "Trust this CA to identify websites".'),
     el('div',{style:'margin-top:4px'},'If you earlier trusted the old page certificate "Lab Doctor (labdoctor)" on Windows, you can remove it: Start → type "Manage user certificates" → Trusted Root Certification Authorities → Certificates → right-click it → Delete.'))):null,
   t.fingerprint?el('div',{style:'margin-top:8px'},'Page certificate fingerprint (SHA-256):'):null,t.fingerprint?mono(t.fingerprint):null,
@@ -817,19 +819,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/ca.crt":                  # public certificate, needed before a device trusts the page
-            try:
-                data = ca_pem().encode()
-            except OSError:
-                return self._send(404, "Not found")
-            self.send_response(200)
-            # A plain download (1.1.1): with the certificate type, Chrome on Android 11+ hands the file to Android,
-            # which refuses it ("must be installed in Settings") and the file is never saved. Saved, it installs
-            # from Settings → Encryption & credentials → Install a certificate → CA certificate.
-            self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Disposition", 'attachment; filename="lab-doctor-ca.crt"')
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            send_ca(self)
             return
         if not self._view_ok():
             return
@@ -1195,6 +1185,30 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def send_ca(handler):
+    """The Lab Doctor CA certificate as a plain download. Public: it holds no key.
+    1.1.1: a plain file type, because with the certificate type Chrome on Android 11+ hands the file to Android,
+    which refuses it ("must be installed in Settings") and it is never saved.
+    1.1.2: also on the plain-HTTP port, because Android Chrome downloads in a separate service that doesn't know the
+    user accepted the HTTPS warning, so from the HTTPS page the download stays "paused" until the CA is trusted.
+    Over plain HTTP the file could be swapped on the network, so the page asks to compare its fingerprint."""
+    try:
+        data = ca_pem().encode()
+    except OSError:
+        data = None
+    if data is None:
+        handler.send_response(404)
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return
+    handler.send_response(200)
+    handler.send_header("Content-Type", "application/octet-stream")
+    handler.send_header("Content-Disposition", 'attachment; filename="lab-doctor-ca.crt"')
+    handler.send_header("Content-Length", str(len(data)))
+    handler.end_headers()
+    handler.wfile.write(data)
+
+
 class RedirectHandler(BaseHTTPRequestHandler):
     """The old plain-HTTP address: forwards browsers to the HTTPS page and refuses everything else,
     so no password, cookie or data ever travels unencrypted."""
@@ -1210,6 +1224,8 @@ class RedirectHandler(BaseHTTPRequestHandler):
         return f"https://{host}:{CFG.get('https_port', 8443)}{path}"
 
     def do_GET(self):
+        if self.path == "/ca.crt":                  # the one thing served here: a phone can't download it over HTTPS yet
+            return send_ca(self)
         self.send_response(301)
         self.send_header("Location", self._target())
         self.send_header("Content-Length", "0")

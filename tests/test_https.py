@@ -117,6 +117,16 @@ class Https(unittest.TestCase):
             self.assertEqual(self.plain("POST", path)[0], 403, path)
         self.assertEqual(self.plain("GET", "/api/report")[0], 301, "data is never served on the old address")
 
+    def test_ca_also_downloads_on_the_old_address(self):
+        """1.1.2: a phone can't download it from the HTTPS page before it trusts it (the download stays paused)."""
+        status, h, body = self.plain("GET", "/ca.crt")
+        self.assertEqual(status, 200)
+        self.assertEqual(h["Content-Type"], "application/octet-stream")
+        with open(os.path.join(self.work, "tls", "ca-cert.pem"), "rb") as f:
+            self.assertEqual(body, f.read())
+        self.assertNotIn(b"PRIVATE KEY", body)
+        self.assertEqual(self.plain("GET", "/ca.crt.bak")[0], 301, "nothing else is served there")
+
     def test_login_cookie_is_secure(self):
         status, h, _ = self.https("POST", "/api/login", {"password": PASSWORD})
         self.assertEqual(status, 200)

@@ -425,5 +425,5 @@ def settings_view():
         "nodes": _node_names(),
         "maint_groups": MAINT_GROUPS,
         "tls": dict(cert_info() or {}, active=bool(RUNTIME.get("https")), problem=TLS_PROBLEM.get("error", ""),
-                    ca=cert_info(CA_CERT)),
+                    ca=cert_info(CA_CERT), http_port=CFG.get("port", 8080)),
     }
