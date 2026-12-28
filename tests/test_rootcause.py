@@ -35,6 +35,16 @@ class Correlation(unittest.TestCase):
             self.assertEqual(by[fid]["root"], "nas.MyNAS", fid)
         self.assertEqual({a["id"] for a in by["nas.MyNAS"]["affects"]}, {"storage.media", "svc.Jellyfin", "svc.Sonarr"})
 
+    def test_nas_down_explains_backups_that_failed_on_its_storage(self):
+        m = self.m
+        res = [F(m, "nas.MyNAS", "crit", "MyNAS is not answering"),
+               F(m, "backup.guests.failed.media", "warn", "The last backup of 2 guests to 'media' failed"),
+               F(m, "backup.guests.failed.local", "warn", "The last backup of 1 guest to 'local' failed")]
+        tops = m.rootcause.correlate(res, MAP)
+        by = {f["id"]: f for f in res}
+        self.assertEqual(by["backup.guests.failed.media"]["root"], "nas.MyNAS")
+        self.assertIn("backup.guests.failed.local", {f["id"] for f in tops}, "a storage not on the NAS stays its own card")
+
     def test_a_stopped_container_explains_its_service(self):
         m = self.m
         res = [F(m, "guest.stopped.103", "warn", "LXC 103 immich is stopped"), F(m, "svc.Immich", "warn", "Immich not answering")]

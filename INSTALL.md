@@ -364,6 +364,13 @@ You will see the warning again only after a new certificate (every 2 years, afte
 
 The CA can only vouch for home-network addresses and local names, never for real websites. If you trusted the 0.9.11 page certificate on Windows, you can delete it: Start → "Manage user certificates" → Trusted Root Certification Authorities → Certificates → "Lab Doctor (labdoctor)" → Delete.
 
+**Open the page by name (from 1.2.1).** To use a name like `https://labdoctor.lan:8443` instead of the address:
+1. In your local DNS, point the name at the Lab Doctor machine (in Pi-hole: **Local DNS Records** → domain `labdoctor.lan`, IP `192.0.2.40`).
+2. Open the page → **⚙️ Settings** → **🏠 Lab addresses** → **This page's address** → `https://labdoctor.lan:8443` → **Save addresses**.
+3. Lab Doctor makes a new page certificate that includes the name and restarts; reload the page. A device that has the Lab Doctor CA trusts the name with no warning. Alert links use the name from then on.
+
+The name must end in `.lan`, `.local` or `.home.arpa`, or be the machine's own name: the CA can only vouch for home-network names. `.local` names are often answered by the devices themselves (mDNS), so `.lan` or `.home.arpa` in your own DNS is the safer choice.
+
 **"This tab can't reach Lab Doctor".** Shown when an open tab loses contact, most often right after an update or a new certificate on a device that hasn't installed the Lab Doctor CA. Press **Reload page** (or F5), accept the browser warning (check the fingerprint, then Advanced → Proceed) and log in again. Install the Lab Doctor CA to stop it for good.
 
 **Listening address.** By default the page listens on every network address of the machine. To limit it to one, set it in **Settings → Access**; Lab Doctor restarts to apply it. If the address doesn't belong to the machine, it falls back to all addresses and shows a warning.

@@ -545,7 +545,7 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
   fld('Proxmox nodes',el('input',{id:'set-pve',value:(v.pve_hosts||[]).join(', '),style:'flex:1;min-width:220px'}),'comma-separated'),
   fld('Router',el('input',{id:'set-router',value:v.router_ip||'',style:'width:150px'})),
   fld('Pi-hole (empty = none)',el('input',{id:'set-ph',value:S.pihole_ip||'',style:'width:150px'})),
-  fld('This page\'s address (used in alerts)',el('input',{id:'set-url',value:v.page_url||'',placeholder:'empty = this machine\'s address',style:'flex:1;min-width:220px'})),
+  fld('This page\'s address (used in alerts)',el('input',{id:'set-url',value:v.page_url||'',placeholder:'empty = this machine\'s address',style:'flex:1;min-width:220px'}),'To open the page by name, e.g. https://labdoctor.lan:8443: first add the name in your DNS (in Pi-hole: Local DNS Records) pointing to this machine, then save it here. The name must end in .lan, .local or .home.arpa. Lab Doctor then makes a new certificate and restarts.'),
   fld('About my lab (for the outside-AI prompt)',el('textarea',{id:'set-desc',rows:'3',maxlength:'800',placeholder:'e.g. 3 Proxmox nodes, a NAS shared over SMB, media apps in containers. Empty = a short summary from the Map.',style:'flex:1;min-width:220px'},v.lab_description||'')),
   el('div',{class:'hint',style:'margin-top:10px'},'NAS'),nasBox,el('button',{onclick:()=>nasBox.append(nasRow({}))},'+ Add NAS'),' ',
   el('button',{class:'primary',onclick:e=>saveSettings({pve_hosts:val('set-pve').split(/[\s,]+/).filter(Boolean),router_ip:val('set-router'),pihole_ip:val('set-ph'),page_url:val('set-url'),lab_description:val('set-desc'),

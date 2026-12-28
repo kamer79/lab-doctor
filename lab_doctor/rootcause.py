@@ -39,6 +39,8 @@ def subject(f):
         node = p[1]
         target = fid[len(f"mount.{node}."):]
         return f"folder:{node}:{mount_root(target)}", True
+    if fid.startswith("backup.guests.failed.") and len(p) >= 4:   # backups that failed on one storage: its storage or NAS down explains them
+        return "storage:" + fid[len("backup.guests.failed."):], False
     if fid.startswith("backup.storage.") and len(p) >= 3:   # a backup folder that can't be listed: its storage down explains it
         return "storage:" + fid[len("backup.storage."):], False
     if p[0] == "svc" and len(p) >= 2:

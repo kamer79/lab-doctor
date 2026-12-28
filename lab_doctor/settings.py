@@ -8,7 +8,7 @@ import urllib.parse
 import urllib.request
 
 from .core import _audit_file, audit, audit_months, BASE, CFG, DEFAULT_REPO, RUNTIME, scrub, SECRETS
-from .security import CA_CERT, CA_FILE, PIN_CHANGED, PVE_OPENER, TLS_PROBLEM, cert_info, load_pins
+from .security import CA_CERT, CA_FILE, PIN_CHANGED, PVE_OPENER, TLS_PROBLEM, cert_info, ensure_page_cert, load_pins, page_name_ok
 from .collectors import PVE, arr_get, service_addresses
 from .diagnostics import github_api, qbit_version
 from .intelligence import ai_cfg
@@ -165,6 +165,12 @@ def _clean_field(key, value):
             return ""                          # empty: use this machine's own address
         if not re.fullmatch(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?(/[^\s]*)?", v):
             raise ValueError(f"{key}: must look like http://homeassistant.local:8123 or http://192.0.2.10:8123")
+        if key == "page_url":
+            host = urllib.parse.urlparse(v).hostname or ""
+            if not _valid_ip(host) and not page_name_ok(host):
+                raise ValueError("This page's address: use an IP address, or a name that ends in .lan, .local or "
+                                 ".home.arpa (for example https://labdoctor.lan:8443). The page certificate can only "
+                                 "cover home-network names.")
         return v
     if kind == "ip":
         if not _valid_ip(value):
@@ -282,6 +288,10 @@ def apply_settings(changes, who):
         save_config(new)
         if {"bind_address", "https", "https_port"} & set(changed):
             restart_self(2)   # the listening address only changes at start
+        elif "page_url" in changed and RUNTIME.get("https"):
+            before = (cert_info() or {}).get("fingerprint")
+            if ensure_page_cert(who=who) and (cert_info() or {}).get("fingerprint") != before:
+                restart_self(2)   # a new page name is in the new certificate; the server loads it at start
         if "depmap" in changed:
             reapply_map()     # the Map tab shows the change at once, no new Proxmox read
         audit("settings.changed", title="Settings changed: " + ", ".join(changed), by=who,

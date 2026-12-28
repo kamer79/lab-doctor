@@ -182,5 +182,53 @@ class OldSelfSignedCertificateIsReplaced(unittest.TestCase):
                 sec.CA_CERT, sec.CA_KEY = os.path.join(old, "ca-cert.pem"), os.path.join(old, "ca-key.pem")
 
 
+class OpenThePageByName(unittest.TestCase):
+    """1.2.1: a page name set in Settings (labdoctor.lan) goes into the page certificate, which then passes a
+    normal name check; only home-network names are accepted."""
+
+    def test_name_in_the_certificate(self):
+        if not shutil.which("openssl"):
+            self.skipTest("OpenSSL not installed")
+        from support import ld
+        m = ld()
+        sec = m.security
+        old, old_url = sec.TLS_DIR, m.core.CFG.get("page_url")
+        with tempfile.TemporaryDirectory() as t:
+            try:
+                sec.TLS_DIR, sec.TLS_CERT, sec.TLS_KEY = t, os.path.join(t, "page-cert.pem"), os.path.join(t, "page-key.pem")
+                sec.CA_CERT, sec.CA_KEY = os.path.join(t, "ca-cert.pem"), os.path.join(t, "ca-key.pem")
+                m.core.CFG.pop("page_url", None)
+                self.assertTrue(sec.ensure_page_cert())
+                first = sec.cert_info()["fingerprint"]
+                self.assertNotIn("labdoctor.lan", sec.cert_info()["names"])
+                m.core.CFG["page_url"] = "https://labdoctor.lan:8443"
+                self.assertTrue(sec.ensure_page_cert())
+                info = sec.cert_info()
+                self.assertNotEqual(info["fingerprint"], first, "a new page name makes a new certificate")
+                self.assertIn("labdoctor.lan", info["names"])
+                r = subprocess.run(["openssl", "verify", "-CAfile", sec.CA_CERT, "-verify_hostname", "labdoctor.lan",
+                                    sec.TLS_CERT], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertTrue(sec.ensure_page_cert())
+                self.assertEqual(sec.cert_info()["fingerprint"], info["fingerprint"], "no renewal when nothing changed")
+            finally:
+                sec.TLS_DIR = old
+                sec.TLS_CERT, sec.TLS_KEY = os.path.join(old, "page-cert.pem"), os.path.join(old, "page-key.pem")
+                sec.CA_CERT, sec.CA_KEY = os.path.join(old, "ca-cert.pem"), os.path.join(old, "ca-key.pem")
+                if old_url is None:
+                    m.core.CFG.pop("page_url", None)
+                else:
+                    m.core.CFG["page_url"] = old_url
+
+    def test_only_home_names_are_accepted(self):
+        from support import ld
+        clean = ld().settings._clean_field
+        for ok in ("https://labdoctor.lan:8443", "https://labdoctor.home.arpa:8443", "https://192.0.2.10:8443", ""):
+            clean("page_url", ok)
+        for bad in ("https://labdoctor.example.com:8443", "https://lab_doctor.lan"):
+            with self.assertRaises(ValueError):
+                clean("page_url", bad)
+
+
 if __name__ == "__main__":
     unittest.main()

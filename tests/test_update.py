@@ -96,7 +96,10 @@ class Update(unittest.TestCase):
         self.assertEqual(self.u.UPDATE_STATE["error"], "")
 
     def test_install_keeps_config_and_keys(self):
-        cfg, keys = (open(os.path.join(self.folder, f)).read() for f in ("config.json", "secrets.env"))
+        def text(name):
+            with open(os.path.join(self.folder, name)) as fh:
+                return fh.read()
+        cfg, keys = text("config.json"), text("secrets.env")
 
         def extra(top):
             os.makedirs(os.path.join(top, "new_module"))
@@ -110,8 +113,8 @@ class Update(unittest.TestCase):
         self.assertEqual(self.u.UPDATE_STATE["error"], "")
         self.assertEqual(self.version_on_disk(), NEXT)
         self.assertTrue(os.path.isfile(os.path.join(self.folder, "new_module", "x.py")), "new folders listed by the release are installed")
-        self.assertEqual(open(os.path.join(self.folder, "config.json")).read(), cfg)
-        self.assertEqual(open(os.path.join(self.folder, "secrets.env")).read(), keys)
+        self.assertEqual(text("config.json"), cfg)
+        self.assertEqual(text("secrets.env"), keys)
         self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.folder), "escape")))
         self.assertEqual(len(self.u.list_backups()), 1)
         self.assertEqual(self.restarts, [1])

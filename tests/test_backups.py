@@ -52,8 +52,26 @@ class BackupDetails(unittest.TestCase):
         run(self.m)
         got = self.ids()
         self.assertIn("CT 101 webapp (20 days)", got["backup.stale"]["detail"])
-        self.assertIn("CT 102 stuckapp", got["backup.notcovered"]["detail"])
+        self.assertIn("CT 102 stuckapp", got["backup.notcovered.102"]["title"])
+        self.assertNotIn("backup.notcovered", got, "with a backup job, each guest gets its own card")
         self.assertNotIn("102", got["backup.stale"]["detail"], "a guest in no job is reported once, not twice")
+
+    def test_a_guest_left_out_on_purpose_stays_quiet_but_a_new_one_warns(self):
+        layout(history(101, [5, 5]), not_backed_up=[{"vmid": 102}])
+        run(self.m)
+        self.m.incidents.dismiss("backup.notcovered.102", "test")
+        layout(history(101, [5, 5]), not_backed_up=[{"vmid": 102}, {"vmid": 201}])
+        run(self.m)
+        got = self.ids()
+        self.assertTrue(got["backup.notcovered.102"].get("dismissed"), "the dismissed guest stays dismissed")
+        self.assertFalse(got["backup.notcovered.201"].get("dismissed"), "a new guest without backups still warns")
+
+    def test_no_backup_job_at_all_is_one_card(self):
+        layout([], jobs=[], not_backed_up=[{"vmid": 101}, {"vmid": 102}])
+        run(self.m)
+        got = self.ids()
+        self.assertIn("2 guests are in no backup job", got["backup.notcovered"]["title"])
+        self.assertFalse([k for k in got if k.startswith("backup.notcovered.")])
 
     def test_size_anomalies(self):
         layout(history(101, [5, 5.2, 4.9, 5.1, 1.5]) + history(102, [1, 1, 1, 1, 4]) + history(201, [9]))
@@ -153,9 +171,22 @@ class FromTheTaskLogs(unittest.TestCase):
     def test_last_backup_failed(self):
         runs(task(8, (101,), (102,), (201,)), task(1, (101,), (102, False), (201,)))
         run(self.m)
-        f = self.ids()["backup.guests.failed"]
+        f = self.ids()["backup.guests.failed.nas"]
         self.assertIn("CT 102 stuckapp: zstd", f["detail"])
+        self.assertIn("to 'nas'", f["title"])
         self.assertNotIn("101", f["detail"])
+        self.assertIn("next to each guest", f["cause"], "a normal failure keeps Proxmox's own message as the cause")
+
+    def test_backups_that_failed_because_the_nas_was_away_name_the_nas(self):
+        self.m.depmap.MAP.update(links=[{"from": "storage:nas", "to": "nas:MyNAS"}])
+        down = "unable to activate storage 'nas' - directory '/mnt/pve/nas' does not exist or is unreachable"
+        runs(task(8, (101,), (102,)), task(1, (101, False, 5, "Host is down"), (102, False, 5, down)))
+        run(self.m)
+        f = self.ids()["backup.guests.failed.nas"]
+        self.assertIn("2 guests to 'nas'", f["title"])
+        self.assertIn("on MyNAS", f["cause"])
+        self.assertIn("MyNAS is on", f["fix"])
+        self.assertEqual(self.m.rootcause.subject(f), ("storage:nas", False), "tied to its storage, so a NAS outage groups it")
 
     def test_overdue_follows_the_guests_own_rhythm(self):
         weekly = [task(d, (101,)) for d in (36, 29, 22, 15)]                 # weekly, but nothing for 15 days

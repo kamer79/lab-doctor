@@ -140,7 +140,6 @@ def capture(program, out_path):
         out["power_token_gets"] = sorted({p for m, p, t in lab.calls if m == "GET" and t == "power"})
         time.sleep(2)
         code, now = c.call("/api/report")
-        print("DEBUG after fix:", now.get("ran_at"), r2["ran_at"], now.get("running"), p, file=sys.stderr)
         r3 = now if now.get("ran_at") != r2["ran_at"] else wait_run(c, r2["ran_at"])
         out["after_fix_has_stuck"] = any(f["id"] == "guest.stopped.102" for f in r3["findings"])
         out["dismiss"] = c.call("/api/dismiss", {"id": "node.n1.ram"})[0]

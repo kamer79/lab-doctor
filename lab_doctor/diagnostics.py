@@ -263,6 +263,20 @@ def schedule_interval(sched):
     return 0
 
 
+UNREACHABLE = re.compile(r"host is down|no route to host|is not online|not reachable|timed out|connection refused|"
+                         r"unable to activate storage|mount error|not mounted|could not (?:activate|mount)", re.I)
+
+
+def _nas_of_storage(storage):
+    """The NAS a storage is on, from the dependency map, or None."""
+    from .depmap import current as map_current
+    sid = "storage:" + storage
+    for lk in map_current().get("links", []):
+        if lk.get("from") == sid and str(lk.get("to", "")).startswith("nas:"):
+            return lk["to"][4:]
+    return None
+
+
 def check_backup_details(pve):
     """Deeper backup checks (0.9.17), read-only. Never raises: a part that can't be read becomes a note."""
     out = []
@@ -324,14 +338,21 @@ def check_backup_details(pve):
                                cause="The storage was removed or renamed after the job was made.",
                                fix="Proxmox → Datacenter → Backup → edit the job → choose an existing storage."))
 
-    # 3. guests that are in no backup job
+    # 3. guests that are in no backup job: one card each, so a guest left out on purpose (dismissed) stays quiet
+    #    while a new guest without backups still shows. With no backup job at all, one card says so.
     nb, _ = safe("/cluster/backup-info/not-backed-up")
     uncovered = {int(x["vmid"]) for x in nb or [] if x.get("vmid") is not None and int(x["vmid"]) in guests}
-    if uncovered:
+    any_job = jobs is None or any(str(j.get("enabled", 1)) not in ("0", "False", "false") for j in jobs)   # unreadable: assume there are jobs
+    if uncovered and not any_job:
         names = ", ".join(label(v) for v in sorted(uncovered))
         out.append(finding("backup.notcovered", "warn", f"{len(uncovered)} guest{'s are' if len(uncovered) > 1 else ' is'} in no backup job",
-                           names, "Not added to a backup job, or excluded from it.",
-                           "Proxmox → Datacenter → Backup → edit a job and add them. If they are left out on purpose, dismiss this."))
+                           names, "There is no backup job that is switched on.",
+                           "Proxmox → Datacenter → Backup → Add: make a job for these guests."))
+    for vmid in sorted(uncovered) if any_job else ():
+        out.append(finding(f"backup.notcovered.{vmid}", "warn", f"{label(vmid)} is in no backup job",
+                           cause="Not added to a backup job, or excluded from it.",
+                           fix="Proxmox → Datacenter → Backup → edit a job and add it. If it is left out on purpose "
+                               "(it backs itself up another way), dismiss this card: other guests still warn."))
 
     def job_rhythm(vmid):
         """Shortest interval, in seconds, among the enabled jobs that include this guest (0 if unknown)."""
@@ -356,14 +377,14 @@ def check_backup_details(pve):
     if from_files:                     # no logs yet: fall back to the backup files Lab Doctor can see, if any
         for bk in sorted(backups, key=lambda x: x["ctime"]):
             hist.setdefault(bk["vmid"], []).append({"time": bk["ctime"], "ok": True, "size": bk["size"], "error": ""})
-    failed, stale = [], []
+    failed, stale = {}, []
     for vmid in sorted(guests):
         lst = hist.get(vmid) or []
         if vmid in uncovered or not lst:
             continue
         oks = [r for r in lst if r["ok"]]
         if not lst[-1]["ok"]:
-            failed.append(f"{label(vmid)}: {lst[-1]['error'] or 'failed'}")
+            failed.setdefault(lst[-1].get("storage") or "", []).append((vmid, lst[-1]["error"] or "failed"))
         # "too old" follows the guest's rhythm: a guest backed up monthly isn't late after a week. The schedules of
         # the jobs that include it now come first (old jobs may have run more often); its history otherwise.
         gaps = [b2["time"] - b1["time"] for b1, b2 in zip(oks, oks[1:])]
@@ -373,11 +394,24 @@ def check_backup_details(pve):
             stale.append(f"{label(vmid)} (no successful backup in the logs)")
         elif now - oks[-1]["time"] > limit:
             stale.append(f"{label(vmid)} ({(now - oks[-1]['time']) / 86400:.0f} days)")
-    if failed:
-        out.append(finding("backup.guests.failed", "warn",
-                           f"The last backup of {len(failed)} guest{'s' if len(failed) > 1 else ''} failed",
-                           "; ".join(failed), "Proxmox's message is next to each guest (from the backup task log).",
-                           "Proxmox → the node → Tasks → the last Backup task → its log; fix the cause, then Backup now for these guests."))
+    # one card per backup storage, tied to it (and so to its NAS) in the root-cause grouping; when Proxmox's
+    # messages say the storage couldn't be reached, the card says so and names the NAS
+    for target, items in sorted(failed.items()):
+        n = len(items)
+        detail = "; ".join(f"{label(v)}: {e}" for v, e in items)
+        nas = _nas_of_storage(target) if target else None
+        where = f" to '{target}'" if target else ""
+        if target and all(UNREACHABLE.search(e) for _, e in items):
+            on = f", on {nas}," if nas else ""
+            cause = (f"The backup storage '{target}'{on} could not be reached when the backup ran "
+                     "(the NAS was off, asleep or not answering).")
+            fix = (f"Check that {nas or 'the NAS'} is on and that '{target}' shows as active in Proxmox "
+                   "(Datacenter → Storage), then run Backup now for these guests.")
+        else:
+            cause = "Proxmox's message is next to each guest (from the backup task log)."
+            fix = "Proxmox → the node → Tasks → the last Backup task → its log; fix the cause, then Backup now for these guests."
+        out.append(finding(f"backup.guests.failed.{target}" if target else "backup.guests.failed", "warn",
+                           f"The last backup of {n} guest{'s' if n > 1 else ''}{where} failed", detail, cause, fix))
     if stale:
         out.append(finding("backup.stale", "warn",
                            f"{len(stale)} guest{'s are' if len(stale) > 1 else ' is'} overdue for a backup",

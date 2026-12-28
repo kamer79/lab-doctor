@@ -174,6 +174,16 @@ def _host_name():
     return h if re.fullmatch(r"[a-z0-9-]{1,63}", h) else "labdoctor"
 
 
+NAME_ENDS = (".local", ".lan", ".home.arpa")
+
+
+def page_name_ok(name):
+    """A name the Lab Doctor CA may vouch for: a local name (.lan, .local, .home.arpa) or this machine's own name."""
+    n = str(name or "").lower().rstrip(".")
+    return bool(re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,62})(\.[a-z0-9]([a-z0-9-]{0,62}))*", n) and len(n) <= 253
+                and (n.endswith(NAME_ENDS) or n in ("localhost", _host_name())))
+
+
 def page_addresses():
     """The addresses people use to open the page: this machine's LAN address, any fixed one in Settings, loopback."""
     ips = {"127.0.0.1"}
@@ -191,8 +201,11 @@ def page_addresses():
     ips = {i for i in ips if any(ipaddress.ip_address(i) in ipaddress.ip_network(n) for n in CA_NETS)}
     names = {"localhost", _host_name()}
     full = socket.gethostname().lower()
-    if re.fullmatch(r"[a-z0-9.-]{1,253}", full) and full.endswith((".local", ".lan", ".home.arpa")):
+    if re.fullmatch(r"[a-z0-9.-]{1,253}", full) and full.endswith(NAME_ENDS):
         names.add(full)
+    host = urllib.parse.urlparse(CFG.get("page_url", "")).hostname
+    if host and not _is_ip(host) and page_name_ok(host):     # the page name set in Settings (open the page by name)
+        names.add(host.lower().rstrip("."))
     return sorted(ips), sorted(names)
 
 
@@ -274,6 +287,8 @@ def ensure_page_cert(force=False, who="Lab Doctor"):
         reason = "expires soon"
     elif not reason and not set(ips) <= set(info.get("ips", [])):
         reason = "this machine's address changed"
+    elif not reason and not set(names) <= set(n.lower() for n in info.get("names", [])):
+        reason = "a new page name"
     if not reason:
         TLS_PROBLEM.clear()
         return True

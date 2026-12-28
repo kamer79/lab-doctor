@@ -209,10 +209,13 @@ Any earlier release can be restored from its tag.
 - [x] **1.0.0 · First public release (MIT)**: tested end to end on a fresh container (installer, setup wizard, first checks, an update from the page); privacy check of every published file; the repository starts with one clean commit
 - [x] 1.1.0 · "This machine" check of Lab Doctor's own Debian; plain-words Telegram "proofs" with a Check now link, one a week; apps found by name grouped under a node that goes down; the page installs as a phone app
 - [x] 1.2.0 · "Day to day" tab: Lab Doctor's own uptime, internet speed, problems per day, backups and node CPU and memory; a ticker of lab facts and tips; a side menu on computers
-- [ ] Deeper charts: each guest, disk and network, week and month, from Proxmox's own history; a problem card marks the time it started on its chart
-- [ ] Visual map, step 1: a drawing of the lab Lab Doctor already knows (nodes, guests, storage, NAS) with live status colours; point at a block to see its address and details; save it as a picture
-- [ ] Visual map, step 2: an optional "Find devices on my network" scan, so you can name and add the other devices (Wi-Fi access points, printers, phones…)
-- [ ] Visual map, step 3: your own map: real cable links read from a managed switch or router where they allow it, plus your own layout, names and notes
+- [x] 1.2.1 · Small fixes: failed backups grouped by their storage, and named as caused by the NAS when it couldn't be reached; "in no backup job" is now one card per guest, so a guest left out on purpose can be dismissed alone; open the page by name (labdoctor.lan) with a matching certificate
+- [ ] 1.3.0 · App cards: each app as a card sized to what it shows, with UP or DOWN, response time, version and a few live numbers (queue and missing items in the arr apps, download speed, library counts, free space on the media shares) · 3D printer check (Klipper and Moonraker): printer problems and updates waiting. All read-only
+- [ ] 1.4.0 · Visual map, step 1: a drawing of the lab Lab Doctor already knows (nodes, guests, storage, NAS) with live status colours; point at a block to see its address and details; save it as a picture
+- [ ] 1.5.0 · Deeper charts: each guest, disk and network, week and month, from Proxmox's own history; a problem card marks the time it started on its chart
+- [ ] Before the next public post: a fresh install by someone new, new screenshots, README check
+- [ ] Visual map, step 2: an optional "Find devices on my network" scan, so you can name and add the other devices (Wi-Fi access points, printers, phones…) (to be decided after step 1)
+- [ ] Visual map, step 3: your own map: real cable links read from a managed switch or router where they allow it, plus your own layout, names and notes (to be decided after step 1)
 - [ ] `catalog.json` of known apps and `playbooks/` of known failures that the community can extend
 - [ ] Built-in AI: keeps rewriting problems in plain words; judged on real incidents before it is called ready. Diagnosis stays rule-based; AI explains, never invents a fix
 - [ ] Update guides: the setup wizard asks once how each app was installed (community script, Docker, Home Assistant add-on, other); the Updates tab then shows the matching steps with copy buttons. Guides ship inside each release (checked by the tests), never fetched live; your own notes still come first
