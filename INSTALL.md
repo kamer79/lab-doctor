@@ -168,7 +168,7 @@ curl -fsSL https://github.com/kamer79/lab-doctor/releases/latest/download/instal
 - Sonarr / Radarr / Prowlarr: their web page → **Settings → General → Security → API Key**
 - qBittorrent: the username and password of its web page
 
-*Or from your PC, typed hidden on the Lab Doctor machine:* `ssh -t you@192.0.2.40 ~/labdoctor/set-secret.sh sonarr` (also `radarr`, `prowlarr`, `qbittorrent`, `proxmox`, `telegram`, `heartbeat`, `admin`).
+*Or from your PC, typed hidden on the Lab Doctor machine:* `ssh -t you@192.0.2.40 ~/labdoctor/set-secret.sh sonarr` (also `radarr`, `prowlarr`, `qbittorrent`, `printer`, `proxmox`, `telegram`, `heartbeat`, `admin`).
 
 **7.5 Check it** (optional, as your user on the Lab Doctor machine):
 ```sh
@@ -335,6 +335,17 @@ What you can change (Settings password needed; every change is in the audit log)
 **What depends on it?** on a node, storage or NAS lists everything that would be affected if it went down. **Maintenance on a node now also covers** its guests, the services in them and its local storage, so working on a node doesn't alarm you about every app on it.
 
 **One problem, one card (from 0.9.16).** When something the map knows others depend on goes down (a node, a NAS, a storage, a stuck mount, a stopped container), the problems it causes are grouped under it: the card says **⤷ Affects N** and you get one alert, for example "MyNAS not reachable (6 affected)". **History → Incidents** shows each problem from detected to resolved. After a one-click fix, Lab Doctor checks again for a few minutes and only reports success when the services in that container answer again.
+
+## 12b. The Apps tab and the 3D printer (from 1.3.0)
+
+The **Apps** tab shows each app as a card: UP or DOWN, how fast it answered, its version, and ⬆ when an update is out. Click a name to open the app. Sonarr, Radarr, Prowlarr and qBittorrent show live numbers when their keys or login are saved (section 7.4); without them they get a small card with UP or DOWN only. Shared storages show their free space.
+
+**Add a 3D printer** (Klipper with Moonraker, as on Fluidd or Mainsail):
+1. **⚙️ Settings** → **🖨️ 3D printer** → enter its address (Moonraker port is 7125 unless you changed it).
+2. Change the warning levels if you like: filament below 100 g (needs Spoolman in Moonraker), a board hotter than 70 °C.
+3. **Save printer**, then **Run checks now**. The printer shows on the Apps tab and its problems under Needs attention.
+
+Lab Doctor only reads from the printer. Moonraker has no read-only key, so if your printer asks for one, the key you save could also control it; it is kept in `secrets.env` like the others (**Settings → Integrations → 3D printer**, or `set-secret.sh printer`). To remove the printer, empty its address and save.
 
 ## 13. Access, HTTPS and certificates (from 0.9.9 and 0.9.11)
 

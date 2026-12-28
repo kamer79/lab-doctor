@@ -10,6 +10,7 @@ import urllib.parse
 import urllib.request
 
 from .core import BASE, CFG, DEFAULT_REPO, FORCE_REFRESH, SECRETS, SPEED_CACHE, VERSION, VERSION_CACHE, finding, page_url, save_secret, scrub, vtuple
+from .apps import SVC_MS, qbit_get, qbit_login
 from .backuplog import guest_history
 from .collectors import ARR_APIS, DNS_RCODES, arr_get, discover_services, dns_a, dns_query, get_json, http_status, ping, PING_STATE, service_addresses, tcp_open, tls_valid
 
@@ -685,7 +686,9 @@ def check_services(pve):
                 continue
             ip, where = match["ip"], f" (CT {match['vmid']} on {match['node']})"
         url = f"{svc.get('scheme', 'http')}://{ip}:{svc['port']}{svc.get('path', '/')}"
+        t0 = time.monotonic()
         code = http_status(url)
+        SVC_MS[svc["name"]] = round((time.monotonic() - t0) * 1000) if code is not None else None
         if code is None:
             out.append(finding(f"svc.{svc['name']}", "warn", f"{svc['name']} not answering{where}",
                                f"No response from {ip}:{svc['port']}.",
@@ -729,22 +732,10 @@ def gh_latest(repo):
 
 
 def qbit_version(addr):
-    user, pw = SECRETS.get("QBIT_USER"), SECRETS.get("QBIT_PASS")
-    if not user or not pw:
+    session = qbit_login(addr)
+    if session is None:
         return None
-    ip, port = addr
-    base = f"http://{ip}:{port}"
-    body = urllib.parse.urlencode({"username": user, "password": pw}).encode()
-    req = urllib.request.Request(f"{base}/api/v2/auth/login", data=body, headers={"Referer": base, "Origin": base})
-    with urllib.request.urlopen(req, timeout=8) as r:
-        cookie = r.headers.get("Set-Cookie", "").split(";")[0]
-        body = r.read().decode().strip()
-        # Older qBittorrent answers 200 "Ok."; newer answers 204 with no body. Both set the SID cookie.
-        if not cookie or (r.status == 200 and body not in ("Ok.", "")):
-            raise RuntimeError("qBittorrent login refused")
-    req = urllib.request.Request(f"{base}/api/v2/app/version", headers={"Cookie": cookie, "Referer": base})
-    with urllib.request.urlopen(req, timeout=8) as r:
-        return r.read().decode().strip().lstrip("v")
+    return qbit_get(session, "/api/v2/app/version").decode().strip().lstrip("v")
 
 
 def qbit_latest():

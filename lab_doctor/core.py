@@ -288,7 +288,7 @@ def save_secret(key, value):
     SECRETS[key] = value
 
 
-STATE = {"findings": [], "ran_at": None, "duration": 0, "running": False}
+STATE = {"findings": [], "ran_at": None, "duration": 0, "running": False, "apps": {"at": None, "cards": []}}
 
 
 RUNTIME = {"one_shot": False,   # True for a single command-line run (--once)
@@ -336,6 +336,6 @@ def category(fid):
         return "storage"
     if head in ("internet", "dns"):
         return "network"
-    if head in ("svc", "arr"):
+    if head in ("svc", "arr", "printer"):
         return "services"
     return "doctor"

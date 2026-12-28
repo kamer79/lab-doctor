@@ -80,6 +80,7 @@ Step by step from a blank mini PC, with troubleshooting: **[INSTALL.md](INSTALL.
 - **Storage & backups:** Proxmox storages (with partial-mount detection), last backup age and result, NAS shares over SMB
 - **Network:** packet loss and test download speed (catches a dead WAN line), router DNS and Pi-hole answers checked against Cloudflare plus a certificate check, Pi-hole ad blocking
 - **Services:** Sonarr, Radarr, Prowlarr, qBittorrent, Jellyfin, Plex, Seerr, Immich, Open WebUI (addresses found automatically), plus the Sonarr / Radarr / Prowlarr Health pages
+- **3D printer (optional):** Klipper and Moonraker state, failed print, low filament (Spoolman), hot boards and updates waiting, read only
 
 **Version watch, every 6 hours:** installed vs latest version of each app, pending package updates on each Proxmox node, and Lab Doctor's own newest release.
 
@@ -93,7 +94,7 @@ Step by step from a blank mini PC, with troubleshooting: **[INSTALL.md](INSTALL.
 
 Alerts are debounced: a problem must last 2 checks, the all-clear needs 2 clean checks, and the same problem stays silent for 1 hour after clearing.
 
-**Web page:** status and countdown, overview tiles per area, "Needs attention" first, Updates table, History of problems and alerts, Tools (Generate prompt, alert tests, setup status). Works on a phone.
+**Web page:** status and countdown, overview tiles per area, "Needs attention" first, an Apps tab with a card per app (UP or DOWN, speed, version and live numbers), Updates table, History of problems and alerts, Tools (Generate prompt, alert tests, setup status). Works on a phone.
 
 ## Files
 
@@ -125,6 +126,8 @@ Standard library only, one install, one service. Each module only uses the ones 
 | `rootcause` | Root-cause correlation (one card and alert per cause), incidents from detected to resolved, fix verification |
 | `backuplog` | Per-guest backup results read once from Proxmox's backup task logs |
 | `depmap` | The dependency map: service → guest → node → storage / NAS / network, from Proxmox plus your changes |
+| `apps` | The Apps tab: a card per app with its live numbers (arr apps, qBittorrent, shared storage) |
+| `printer` | The 3D printer check, read only through Moonraker |
 | `diagnostics` | The checks, version watch, node reports |
 | `wizard` | The first-run setup wizard (reads Proxmox only) |
 | `intelligence` | Built-in AI (optional) and the outside-AI prompt |
@@ -136,7 +139,7 @@ Standard library only, one install, one service. Each module only uses the ones 
 | `runner` | One check run, start to finish |
 | `web` | The web page, its API and `main` |
 
-**Tests:** `python3 -m unittest discover -s tests` (about a minute). They start a fake Proxmox, a fake app and a fake Home Assistant on the test machine and never touch a real lab. `tests/golden_expected.json` records what a user can see; after an intended change, record it again with `python3 tests/golden.py . tests/golden_expected.json` and review the difference.
+**Tests:** `python3 -m unittest discover -s tests` (about a minute). They start a fake Proxmox, fake apps, a fake printer and a fake Home Assistant on the test machine and never touch a real lab. `tests/golden_expected.json` records what a user can see; after an intended change, record it again with `python3 tests/golden.py . tests/golden_expected.json` and review the difference.
 
 ## Security rules
 
@@ -210,7 +213,7 @@ Any earlier release can be restored from its tag.
 - [x] 1.1.0 · "This machine" check of Lab Doctor's own Debian; plain-words Telegram "proofs" with a Check now link, one a week; apps found by name grouped under a node that goes down; the page installs as a phone app
 - [x] 1.2.0 · "Day to day" tab: Lab Doctor's own uptime, internet speed, problems per day, backups and node CPU and memory; a ticker of lab facts and tips; a side menu on computers
 - [x] 1.2.1 · Small fixes: failed backups grouped by their storage, and named as caused by the NAS when it couldn't be reached; "in no backup job" is now one card per guest, so a guest left out on purpose can be dismissed alone; open the page by name (labdoctor.lan) with a matching certificate
-- [ ] 1.3.0 · App cards: each app as a card sized to what it shows, with UP or DOWN, response time, version and a few live numbers (queue and missing items in the arr apps, download speed, library counts, free space on the media shares) · 3D printer check (Klipper and Moonraker): printer problems and updates waiting. All read-only
+- [x] 1.3.0 · Apps tab: each app as a card sized to what it shows, with UP or DOWN, response time, version and live numbers (queue and missing items in the arr apps, indexers failing, download speed, free space on the shared storages) · 3D printer check (Klipper through Moonraker): printer problems, low filament, hot boards and updates waiting. All read-only
 - [ ] 1.4.0 · Visual map, step 1: a drawing of the lab Lab Doctor already knows (nodes, guests, storage, NAS) with live status colours; point at a block to see its address and details; save it as a picture
 - [ ] 1.5.0 · Deeper charts: each guest, disk and network, week and month, from Proxmox's own history; a problem card marks the time it started on its chart
 - [ ] Before the next public post: a fresh install by someone new, new screenshots, README check

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Stores one Lab Doctor secret on this machine only (secrets.env, readable by this user only).
-# Usage: set-secret.sh admin | proxmox | sonarr | radarr | prowlarr | qbittorrent | github | telegram | heartbeat
+# Usage: set-secret.sh admin | proxmox | sonarr | radarr | prowlarr | qbittorrent | printer | github | telegram | heartbeat
 cd "$(dirname "$0")" || exit 1
 umask 077
 
@@ -35,6 +35,9 @@ case "$1" in
     NAME=$(echo "$1" | tr a-z A-Z)
     ask_hidden "Paste the $1 API key"; [ -z "$REPLY_HIDDEN" ] && { echo "Nothing saved."; exit 1; }
     save "${NAME}_API_KEY" "$REPLY_HIDDEN" ;;
+  printer)
+    ask_hidden "Paste the Moonraker API key (only if the printer asks for one)"; [ -z "$REPLY_HIDDEN" ] && { echo "Nothing saved."; exit 1; }
+    save MOONRAKER_API_KEY "$REPLY_HIDDEN" ;;
   github)
     ask_hidden "Paste the GitHub fine-grained token (read-only)"; [ -z "$REPLY_HIDDEN" ] && { echo "Nothing saved."; exit 1; }
     save GITHUB_TOKEN "$REPLY_HIDDEN" ;;
@@ -49,6 +52,6 @@ case "$1" in
     ask_hidden "qBittorrent password"; [ -z "$U" ] || [ -z "$REPLY_HIDDEN" ] && { echo "Nothing saved."; exit 1; }
     save QBIT_USER "$U"; save QBIT_PASS "$REPLY_HIDDEN" ;;
   *)
-    echo "Usage: $0 admin | proxmox | sonarr | radarr | prowlarr | qbittorrent | github | telegram | heartbeat"; exit 1 ;;
+    echo "Usage: $0 admin | proxmox | sonarr | radarr | prowlarr | qbittorrent | printer | github | telegram | heartbeat"; exit 1 ;;
 esac
 echo "Saved. Only user $(whoami) can read secrets.env. Lab Doctor picks it up within 5 minutes."

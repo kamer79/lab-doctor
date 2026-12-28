@@ -116,6 +116,10 @@
   [
    "qbittorrent",
    "unset"
+  ],
+  [
+   "printer",
+   "unset"
   ]
  ],
  "login": 200,
@@ -183,6 +187,7 @@
  "read_token_never_posts": true,
  "report_keys": [
   "ai_enabled",
+  "apps",
   "categories",
   "dismissed",
   "duration",
@@ -409,6 +414,7 @@
   "nas",
   "nodes",
   "pihole_ip",
+  "printer",
   "services",
   "tls",
   "values"

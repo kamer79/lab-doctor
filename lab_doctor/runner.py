@@ -13,6 +13,8 @@ from .rootcause import correlate, update_incidents
 from .integrations import process_alerts
 from .settings import check_on, prune_history
 from .metrics import record as record_metrics
+from .printer import check_printer
+from .apps import build_cards
 
 
 def run_checks():
@@ -89,6 +91,18 @@ def run_checks():
             results += check_node_updates(pve if pve_ok else None)
     except Exception as e:
         results.append(finding("err.nodeupd", "info", "Node updates not checked", scrub(e)))
+    printer_card = None
+    try:
+        if check_on("printer"):
+            pf, printer_card = check_printer()
+            results += pf
+    except Exception as e:
+        results.append(finding("err.printer", "info", "3D printer not checked", scrub(e)))
+    apps = None
+    try:
+        apps = build_cards(results, service_addresses(pve if pve_ok else None), pve if pve_ok else None, printer_card)
+    except Exception as e:
+        print("app cards:", e, flush=True)
     if CFG.get("https", True) and TLS_PROBLEM:
         results.append(finding("doctor.https", "warn", "The page is not using HTTPS", TLS_PROBLEM.get("error", ""),
                                "Passwords and the login cookie travel unencrypted on your network until this is fixed.",
@@ -148,6 +162,8 @@ def run_checks():
         print("dashboard numbers:", e, flush=True)
     with LOCK:
         STATE.update(findings=results, ran_at=time.time(), duration=time.time() - start, running=False)
+        if apps is not None:
+            STATE["apps"] = apps
 
 
 def scheduler():

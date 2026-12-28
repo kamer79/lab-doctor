@@ -17,6 +17,7 @@ from .depmap import clean_overrides as clean_map_changes, reapply as reapply_map
 from .incidents import MAINT_GROUPS
 from .integrations import send_alert, telegram_chat_id
 from .updater import restart_self
+from .printer import printer_cfg, read_printer
 
 
 # The Settings tab changes only Lab Doctor's own setup (config.json and secrets.env).
@@ -32,6 +33,7 @@ CHECK_GROUPS = [
     ("services", "Services answering"),
     ("arr_health", "Sonarr / Radarr / Prowlarr health pages"),
     ("versions", "Version watch (apps, Lab Doctor and the machine it runs on)"),
+    ("printer", "3D printer (Klipper through Moonraker)"),
 ]
 
 
@@ -110,7 +112,12 @@ INTEGRATIONS = [
      "steps": ["In Prowlarr: Settings → General → Security → API Key. Copy it, paste it below, Save, Test."]},
     {"id": "qbittorrent", "name": "qBittorrent", "icon": "⬇️",
      "fields": [["QBIT_USER", "Username", "secret"], ["QBIT_PASS", "Password", "secret"]],
-     "steps": ["Use the qBittorrent Web UI login. Lab Doctor only reads its version.", "Save, then Test."]},
+     "steps": ["Use the qBittorrent Web UI login. Lab Doctor only reads its version, speeds and number of active downloads.", "Save, then Test."]},
+    {"id": "printer", "name": "3D printer (Moonraker key, only if asked)", "icon": "🖨️",
+     "fields": [["MOONRAKER_API_KEY", "API key", "secret"]],
+     "steps": ["Most printers on a home network don't need this: set the printer's address in Settings → 3D printer and press Test.",
+               "Only if the test says Moonraker refused: copy the API key from the printer's Fluidd or Mainsail settings, paste it below, Save, Test.",
+               "Note: Moonraker has no read-only key. Lab Doctor only reads, but this key could control the printer, so it stays in secrets.env and never appears in logs."]},
 ]
 
 
@@ -251,6 +258,26 @@ def _clean_update_notes(value):
     return out
 
 
+def _clean_printer(value):
+    """The 3D printer's address and limits; an empty address removes the printer."""
+    ip = str(value.get("ip", "")).strip()
+    if not ip:
+        return None
+    if not _valid_ip(ip):
+        raise ValueError("3D printer: the address must be an IP address, like 192.0.2.50")
+    out = {"ip": ip, "name": " ".join(str(value.get("name") or "3D printer").split())[:40] or "3D printer"}
+    for key, lo, hi, default, words in (("port", 1, 65535, 7125, "Moonraker port"), ("filament_min_g", 0, 5000, 100, "filament warning"),
+                                        ("temp_max_c", 30, 120, 70, "temperature warning")):
+        try:
+            v = int(value.get(key, default))
+        except (TypeError, ValueError):
+            raise ValueError(f"3D printer: {words} must be a whole number")
+        if not lo <= v <= hi:
+            raise ValueError(f"3D printer: {words} must be between {lo} and {hi}")
+        out[key] = v
+    return out
+
+
 def apply_settings(changes, who):
     """Validate and save. Returns the list of keys changed. Raises ValueError with a readable message."""
     new = json.loads(json.dumps(CFG))
@@ -273,6 +300,12 @@ def apply_settings(changes, who):
             if not 60 <= secs <= 3600:
                 raise ValueError("Built-in AI: unload time must be 1-60 minutes")
             new.setdefault("ai", {}).update(enabled=bool(value.get("enabled")), idle_unload_seconds=secs)
+        elif key == "printer":
+            new_p = _clean_printer(value)
+            if new_p:
+                new["printer"] = new_p
+            else:
+                new.pop("printer", None)
         elif key == "pihole_ip":
             if value:
                 if not _valid_ip(value):
@@ -367,6 +400,12 @@ def test_integration(iid):
         if iid == "github":
             r = github_api(f"/repos/{CFG.get('repo', DEFAULT_REPO)}")
             return True, f"GitHub answered for {r.get('full_name')}"
+        if iid == "printer":
+            p = printer_cfg()
+            if not p["ip"]:
+                return False, "Set the printer's address first: Settings → 3D printer"
+            info = read_printer(f"http://{p['ip']}:{p['port']}")["server"]
+            return True, f"Moonraker answered: Klipper is {info.get('klippy_state')} (Moonraker {info.get('moonraker_version')})"
         if iid in ("sonarr", "radarr", "prowlarr", "qbittorrent"):
             name = {"sonarr": "Sonarr", "radarr": "Radarr", "prowlarr": "Prowlarr", "qbittorrent": "qBittorrent"}[iid]
             pve = PVE() if SECRETS.get("PVE_TOKEN_SECRET") else None
@@ -429,6 +468,7 @@ def settings_view():
         "services": CFG.get("services", []),
         "nas": CFG.get("nas", []),
         "pihole_ip": CFG.get("pihole", {}).get("ip", ""),
+        "printer": printer_cfg(),
         "ai": {"enabled": ai_cfg()["enabled"], "idle_unload_seconds": ai_cfg()["idle_unload_seconds"],
                "model": os.path.basename(ai_cfg()["model"]), "installed": os.path.exists(ai_cfg()["server"])},
         "integrations": [integration_status(i) for i in INTEGRATIONS],

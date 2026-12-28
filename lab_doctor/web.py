@@ -72,6 +72,7 @@ def report():
     with LOCK:
         findings = [dict(f, category=category(f["id"]), summary=ai_summary_for(f)) for f in STATE["findings"]]
         data = {k: STATE[k] for k in ("ran_at", "duration", "running")}
+        data["apps"] = STATE.get("apps") or {"at": None, "cards": []}
     dismissed = [f for f in findings if f.get("dismissed")]
     in_maint = [f for f in findings if f.get("maint") and not f.get("dismissed")]
     findings = [f for f in findings if not f.get("dismissed") and not f.get("maint")]
@@ -165,6 +166,20 @@ textarea{width:100%;min-height:300px;margin-top:10px;background:#010409;color:va
 #ticker:hover .tk-track,#ticker:focus-within .tk-track,#ticker.paused .tk-track{animation-play-state:paused}
 .tk-pause{flex:none;min-width:36px;height:30px;border:0;border-right:1px solid var(--line);border-radius:8px 0 0 8px;background:var(--panel2);color:var(--text);padding:0;cursor:pointer}.tk-view{overflow:hidden;flex:1;min-width:0}
 #ticker.hide{display:none}
+.apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));grid-auto-flow:dense;gap:12px;margin-top:12px}
+.apps.mini{grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:10px}.apps.mini .app{padding:10px 12px}.apps.mini .app .ah b{font-size:14px}
+@media(max-width:520px){.apps.mini{grid-template-columns:repeat(2,minmax(0,1fr))}.apps.mini .app .ah b{white-space:normal;overflow-wrap:anywhere}}
+@media(min-width:760px){.app.wide{grid-column:span 2}}
+.app{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--ok);border-radius:10px;padding:12px 14px;min-width:0}
+.app.down{border-left-color:var(--crit)}.app.off{border-left-color:var(--mute)}.app.attn{border-left-color:var(--warn)}
+.app .ah{display:flex;align-items:center;gap:8px}.app .ah b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app .ah a{color:inherit;text-decoration:none}.app .ah a:hover,.app .ah a:focus-visible{text-decoration:underline}
+.app .st{margin-left:auto;font-size:11px;font-weight:700;letter-spacing:.06em;padding:2px 8px;border-radius:9px;background:rgba(63,185,80,.15);color:var(--ok);white-space:nowrap}
+.app.down .st{background:rgba(248,81,73,.15);color:var(--crit)}.app.off .st{background:var(--line);color:var(--mute)}.app.attn .st{background:rgba(210,153,34,.15);color:var(--warn)}
+.app .sub{color:var(--mute);font-size:13px;margin:4px 0 0}.app .sub .up{color:var(--update)}
+.app dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:10px 0 0;font-size:13px}.app.wide dl{grid-template-columns:auto 1fr auto 1fr}
+.app dt{color:var(--mute)}.app dd{margin:0;overflow-wrap:anywhere}.app dd.warn{color:var(--warn);font-weight:600}.app dd.update{color:var(--update)}
+@media(max-width:759px){.app.wide dl{grid-template-columns:auto 1fr}}
 @keyframes tk{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 .tk{padding:0 22px 0 12px;border-right:1px solid var(--line)}.tk.go{cursor:pointer;color:var(--text)}.tk.go:hover{text-decoration:underline}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:12px}
@@ -215,6 +230,7 @@ input,select{font:inherit;background:#010409;color:var(--text);border:1px solid 
 <main>
 <div id="ticker" class="hide" aria-label="Lab facts and tips"></div>
 <section id="tab-overview"></section>
+<section id="tab-apps" class="hide"></section>
 <section id="tab-day" class="hide"></section>
 <section id="tab-updates" class="hide"></section>
 <section id="tab-map" class="hide"></section>
@@ -250,11 +266,12 @@ function row(f){const t=el('div',{},el('div',{},f.title));const x=[f.detail,f.ca
  if(x)t.append(el('div',{class:'x'},x));return el('div',{class:'row'},el('span',{class:'dot '+f.level}),t)}
 function problems(){return R.findings.filter(f=>(f.level==='crit'||f.level==='warn')&&!f.root)}
 // 1.2.0: on a computer the tabs are cards in a side menu: icon, name and what is in it
-const TABINFO={overview:['🩺','What needs attention'],day:['📈','Charts of your lab'],updates:['⬆️','New versions'],map:['🗺️','What depends on what'],history:['🕘','Problems and events'],audit:['🔏','Everything Lab Doctor did'],tools:['🧰','AI prompt, test alerts'],settings:['⚙️','Change the setup']};
+const TABINFO={overview:['🩺','What needs attention'],apps:['🧩','Your apps at a glance'],day:['📈','Charts of your lab'],updates:['⬆️','New versions'],map:['🗺️','What depends on what'],history:['🕘','Problems and events'],audit:['🔏','Everything Lab Doctor did'],tools:['🧰','AI prompt, test alerts'],settings:['⚙️','Change the setup']};
 function setHH(){const h=document.querySelector('header');if(h)document.documentElement.style.setProperty('--hh',h.offsetHeight+'px')}
 window.addEventListener('resize',setHH);
 function tabs(){setHH();const p=problems(), u=R.findings.filter(f=>f.level==='update').length;
- const defs=[['overview','Overview',p.length,worst(p)],['day','Day to day',0,''],['updates','Updates',u,'update'],['map','Map',0,''],['history','History',0,''],['audit','Audit',0,''],['tools','Tools',0,''],['settings','Settings',0,'']];
+ const ad=((R.apps&&R.apps.cards)||[]).filter(c=>c.up===false).length;
+ const defs=[['overview','Overview',p.length,worst(p)],['apps','Apps',ad,'warn'],['day','Day to day',0,''],['updates','Updates',u,'update'],['map','Map',0,''],['history','History',0,''],['audit','Audit',0,''],['tools','Tools',0,''],['settings','Settings',0,'']];
  $('tabs').replaceChildren(...defs.map(([id,name,n,l])=>el('button',{class:TAB===id?'on':'','aria-current':TAB===id?'page':null,onclick:()=>{TAB=id;location.hash=id;if(id==='audit')$('tab-audit').dataset.loaded='';if(id==='settings')$('tab-settings').dataset.loaded='';if(id==='map')$('tab-map').dataset.loaded='';render();if(innerWidth>=1100)scrollTo({top:0})}},el('span',{class:'ti','aria-hidden':'true'},TABINFO[id][0]),el('span',{},name,el('small',{},TABINFO[id][1])),n?el('span',{class:'badge '+l},String(n)):null)));
  for(const[id]of defs)$('tab-'+id).classList.toggle('hide',TAB!==id||!!WIZ)}
 function header(){$('ver').textContent='v'+R.version;const w=worst(problems());
@@ -550,6 +567,14 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
   el('div',{class:'hint',style:'margin-top:10px'},'NAS'),nasBox,el('button',{onclick:()=>nasBox.append(nasRow({}))},'+ Add NAS'),' ',
   el('button',{class:'primary',onclick:e=>saveSettings({pve_hosts:val('set-pve').split(/[\s,]+/).filter(Boolean),router_ip:val('set-router'),pihole_ip:val('set-ph'),page_url:val('set-url'),lab_description:val('set-desc'),
    nas:[...nasBox.querySelectorAll('.nasrow')].map(r=>({name:r.querySelector('.n-name').value,ip:r.querySelector('.n-ip').value,fix:r.querySelector('.n-fix').value}))},e.target)},'Save addresses'));
+ const pr=S.printer||{};
+ const printer=panel('🖨️ 3D printer','A Klipper printer, read through Moonraker (Fluidd, Mainsail). Lab Doctor only reads: its state, the last print, the active Spoolman spool, board temperatures and waiting updates. A printer that is switched off is not a problem.',
+  fld('Name',el('input',{id:'set-pr-name',value:pr.name||'3D printer',maxlength:'40',style:'width:200px'})),
+  fld('Address (empty = no printer)',el('input',{id:'set-pr-ip',value:pr.ip||'',placeholder:'e.g. 192.0.2.50',style:'width:150px'})),
+  fld('Moonraker port',num('set-pr-port',pr.port||7125,1,65535)),
+  fld('Warn when filament is below',num('set-pr-fil',pr.filament_min_g??100,0,5000),'grams, from Spoolman'),
+  fld('Warn when a board is hotter than',num('set-pr-temp',pr.temp_max_c??70,30,120),'°C'),
+  el('button',{class:'primary',onclick:e=>saveSettings({printer:{name:val('set-pr-name'),ip:val('set-pr-ip').trim(),port:+val('set-pr-port'),filament_min_g:+val('set-pr-fil'),temp_max_c:+val('set-pr-temp')}},e.target)},'Save printer'));
  const page=panel('📺 Overview page','The strip of lab facts and tips at the top of the Overview. It stops when you touch it or point at it.',
   fld('Show the moving strip',sw('set-tk',v.ticker??true)),
   el('button',{class:'primary',onclick:e=>saveSettings({ticker:on('set-tk')},e.target)},'Save'));
@@ -563,7 +588,7 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
    el('button',{style:'margin-left:auto',title:'Connect Proxmox and find your apps step by step',onclick:()=>wizOpen()},'🧭 Setup wizard'),
    el('button',{onclick:async()=>{await api('/api/logout',{});S=null;settingsTab()}},'Log out')),
   el('p',{class:'hint'},'Connect or change an outside service at any time. Every change here is written to the Audit tab (never the keys themselves).'),ints,
-  el('h2',{},'Checks'),timing,panel('🛠 Maintenance mode','Silence alerts while you upgrade or restart something. It now lives on the 🛠 Maintenance button at the top of every tab.',el('button',{onclick:openMaint},'Open maintenance')),el('h2',{},'Access'),accessPanel(),el('h2',{},'Lab Doctor'),panel('⬆️ Lab Doctor version','',el('div',{id:'updbox'},el('div',{class:'hint'},'Loading…'))),checks,alerts,ai,services,lab,page,hist);updPanel()}
+  el('h2',{},'Checks'),timing,panel('🛠 Maintenance mode','Silence alerts while you upgrade or restart something. It now lives on the 🛠 Maintenance button at the top of every tab.',el('button',{onclick:openMaint},'Open maintenance')),el('h2',{},'Access'),accessPanel(),el('h2',{},'Lab Doctor'),panel('⬆️ Lab Doctor version','',el('div',{id:'updbox'},el('div',{class:'hint'},'Loading…'))),checks,alerts,ai,services,lab,printer,page,hist);updPanel()}
 let U=null;
 async function updPanel(){const[ok,d]=await api('/api/update');if(ok){U=d;drawUpd()}}
 function drawUpd(){const box=$('updbox');if(!box||!U)return;const newer=U.latest&&U.latest!==U.current&&vt(U.latest)>vt(U.current);
@@ -889,6 +914,27 @@ function drawDash(){if(!D){DASH.replaceChildren(el('div',{class:'hint'},'Loading
  const empty=!D.since?el('p',{class:'hint'},'The charts fill in as Lab Doctor runs. The first points appear within 10 minutes.'):null;
  if(two)cards[cards.length-1].classList.add('span2');
  DASH.replaceChildren(...[el('h2',{},'Your lab, day to day'),stats,empty].filter(Boolean),el('div',{class:'cgrid c'+cols},...cards))}
+// ---- Apps tab (1.3.0): each app as a card sized to what it shows. Problems stay findings with their fix.
+function appCard(c){const off=c.up===null||c.state==='off'||c.state==='refused',down=c.up===false&&!off||c.kind==='printer'&&(c.state==='error'||c.state==='shutdown');
+ const attn=!down&&!off&&(c.stats||[]).some(r=>r[2]==='warn');
+ const label=down?'DOWN':off?(c.state==='off'?'OFF':c.state==='refused'?'NO ACCESS':(c.state||'—').toUpperCase()):c.kind==='printer'?(c.state==='ready'?'READY':(c.state||'').toUpperCase()):c.kind==='storage'?'':'UP';
+ const title=c.link?el('a',{href:c.link,target:'_blank',rel:'noopener noreferrer',title:'Open '+c.name},c.name):c.name;
+ const sub=[];if(c.version)sub.push(c.version);if(c.ms!=null)sub.push(c.ms+' ms');
+ const rows=(c.stats||[]).flatMap(r=>[el('dt',{},r[0]),el('dd',{class:r[2]||'',title:r[1]},r[1])]);
+ const wide=rows.length>=6;
+ return el('div',{class:'app'+(wide?' wide':'')+(down?' down':off?' off':attn?' attn':''),role:'group','aria-label':c.name+(label?': '+label:'')},
+  el('div',{class:'ah'},el('b',{title:c.name},title),label?el('span',{class:'st'},label):null),
+  sub.length||c.update?el('p',{class:'sub'},sub.join(' · '),c.update?el('span',{class:'up'},(sub.length?' · ':'')+'⬆ '+c.update):null):null,
+  rows.length?el('dl',{},...rows):null)}
+function appsTab(){const box=$('tab-apps'),A=(R.apps&&R.apps.cards)||[];
+ if(!A.length){box.replaceChildren(panel('🧩 Apps','No apps yet. Add them in Settings → Services, or set your 3D printer in Settings → 3D printer.'));return}
+ // cards with numbers first (sized to what they show), then the simple ones in a tighter grid; anything down leads each group
+ const bad=c=>c.up===false&&c.state!=='off'&&c.state!=='refused'||c.kind==='printer'&&(c.state==='error'||c.state==='shutdown');
+ const order=l=>l.map((c,i)=>[c,i]).sort((a,b)=>bad(b[0])-bad(a[0])||(a[0].kind==='storage')-(b[0].kind==='storage')||a[1]-b[1]).map(x=>x[0]);
+ const rich=order(A.filter(c=>(c.stats||[]).length)),plain=order(A.filter(c=>!(c.stats||[]).length));
+ const at=R.apps.at?'Checked '+new Date(R.apps.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+' · ':'';
+ box.replaceChildren(el('p',{class:'hint',style:'margin:4px 0 0'},at+'A problem on a card also shows under Overview → Needs attention, with its fix.'),
+  rich.length?el('div',{class:'apps'},...rich.map(appCard)):null,plain.length?el('div',{class:'apps mini'},...plain.map(appCard)):null)}
 function dayTab(){const box=$('tab-day');if(DASH.parentNode!==box)box.replaceChildren(DASH);drawDash();dashLoad()}
 // On a phone a value box stays after a tap; a tap anywhere else closes it.
 document.addEventListener('pointerdown',ev=>{if(ev.target.closest&&ev.target.closest('.chart,.hrow'))return;document.querySelectorAll('.ctip').forEach(t=>t.style.display='none');document.querySelectorAll('.chart .cross').forEach(c=>c.setAttribute('visibility','hidden'))});
@@ -922,7 +968,7 @@ function drawTicker(){const t=$('ticker');const on=R&&R.ticker!==false&&TAB==='o
  requestAnimationFrame(()=>{track.style.animationDuration=Math.max(20,track.scrollWidth/2/45)+'s'})}
 if(RM)setInterval(()=>{if(R&&TAB==='overview'&&!TK_PAUSED){TK_I++;TK_KEY='';drawTicker()}},7000);
 let RS_T=0;window.addEventListener('resize',()=>{clearTimeout(RS_T);RS_T=setTimeout(()=>{if(D&&TAB==='day')drawDash()},250)});
-function render(){if(!R)return;header();tabs();drawTicker();if(TAB==='overview'){overview();dashLoad()}if(TAB==='day')dayTab();if(TAB==='updates')updates();if(TAB==='history')history();if(TAB==='audit'&&!$('tab-audit').dataset.loaded)auditTab();if(TAB==='tools')tools();if(TAB==='map')mapTab();if(TAB==='settings'&&!$('tab-settings').dataset.loaded)settingsTab()}
+function render(){if(!R)return;header();tabs();drawTicker();if(TAB==='overview'){overview();dashLoad()}if(TAB==='apps')appsTab();if(TAB==='day')dayTab();if(TAB==='updates')updates();if(TAB==='history')history();if(TAB==='audit'&&!$('tab-audit').dataset.loaded)auditTab();if(TAB==='tools')tools();if(TAB==='map')mapTab();if(TAB==='settings'&&!$('tab-settings').dataset.loaded)settingsTab()}
 // When the page can't reach Lab Doctor. The usual cause after an update or a new certificate: the browser accepted
 // the OLD certificate for this tab and silently refuses the new one for background requests. Only a reload shows
 // its warning (with Proceed), so say that plainly instead of "retrying" forever.
