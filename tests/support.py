@@ -47,7 +47,7 @@ def ld():
         folder = program_copy()
         sys.path.insert(0, folder)
         names = ["core", "security", "collectors", "backuplog", "depmap", "rootcause", "diagnostics", "intelligence", "remediation", "incidents",
-                 "integrations", "checkpoints", "updater", "settings", "runner", "wizard", "web"]
+                 "integrations", "checkpoints", "updater", "settings", "runner", "wizard", "web", "metrics"]
         mods = {n: importlib.import_module(f"lab_doctor.{n}") for n in names}
         assert mods["core"].BASE == folder, "tests must never run against a real install"
         _MODS = type("LD", (), mods)

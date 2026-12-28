@@ -23,5 +23,6 @@ __pycache__/
 tls/
 incidents.json
 backup_logs.json
+metrics.jsonl
 # Your own lab's names for tests/test_privacy.py to keep out of commits (never published)
 tests/private_words.txt

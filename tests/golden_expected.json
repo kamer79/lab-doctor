@@ -201,6 +201,7 @@
   "reporters_enabled",
   "running",
   "setup",
+  "ticker",
   "update_notes",
   "version",
   "version_interval",

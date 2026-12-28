@@ -21,6 +21,7 @@ from .incidents import apply_maintenance, dismiss, end_maint, load_maint, maint_
 from .integrations import heartbeat_loop, send_alert
 from .checkpoints import checkpoint_loop, compare as compare_checkpoint, enabled as checkpoints_enabled, last_checkpoint
 from .updater import UPDATE_STATE, install_update, latest_release, restart_self, rollback, update_startup_guard, update_view
+from .metrics import dashboard
 from .settings import INT_BY_ID, INT_TESTS, apply_settings, save_config, settings_view, test_integration
 from .depmap import current as map_current
 from .rootcause import recent_incidents
@@ -89,7 +90,7 @@ def report():
                 ai_enabled=ai_cfg()["enabled"], update_notes=CFG.get("update_notes", {}),
                 version_interval=CFG.get("version_interval_seconds", 21600), wizard=wizard.needed(),
                 install_cmd=f"curl -fsS {page_url()}/reporter/install.sh | sh",
-                reporters_enabled=bool(CFG.get("node_reporters_enabled", False)))
+                reporters_enabled=bool(CFG.get("node_reporters_enabled", False)), ticker=CFG.get("ticker", True))
     return data
 
 
@@ -109,20 +110,27 @@ PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 a{color:#79c0ff}button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:8px;padding:7px 12px}
 button.primary{background:var(--brand);border-color:#5aa0ec}button:disabled{opacity:.6;cursor:default}
 header{position:sticky;top:0;z-index:5;background:rgba(13,17,23,.96);border-bottom:1px solid var(--line)}
-.bar{max-width:1100px;margin:auto;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.bar{max-width:1600px;margin:auto;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .brand{font-weight:700;font-size:18px;display:flex;align-items:center;gap:8px}.brand img{width:32px;height:32px;border-radius:7px}.by{font-size:11px;font-weight:600;color:var(--brand2);letter-spacing:.04em;text-transform:uppercase}
-footer{max-width:1100px;margin:10px auto 20px;padding:0 16px;color:var(--mute);font-size:12px;text-align:center}footer b{color:var(--brand2);font-weight:600}.ver{color:var(--mute);font-size:12px;margin-left:6px;font-weight:400}
+footer{max-width:1600px;margin:10px auto 20px;padding:0 16px;color:var(--mute);font-size:12px;text-align:center}footer b{color:var(--brand2);font-weight:600}.ver{color:var(--mute);font-size:12px;margin-left:6px;font-weight:400}
 .pill{border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;border:1px solid var(--line)}
 .pill.crit{background:#3d1214;color:#ffa198;border-color:#6e2a2a}.pill.warn{background:#3a2a08;color:#e3b341;border-color:#6b4d0e}
 .pill.ok{background:#0f2d17;color:#56d364;border-color:#1f6f35}
 .meta{color:var(--mute);font-size:13px;margin-left:auto}
-nav{max-width:1100px;margin:auto;padding:0 16px;display:flex;gap:4px;overflow-x:auto}
+nav{padding:0 16px;display:flex;gap:4px;overflow-x:auto;position:sticky;top:var(--hh,64px);z-index:4;background:rgba(13,17,23,.96);border-bottom:1px solid var(--line)}
+nav .ti,nav small{display:none}
 nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--mute);padding:8px 12px;white-space:nowrap}
 nav button.on{color:var(--text);border-color:var(--brand2)}
 .badge{display:inline-block;min-width:18px;padding:0 6px;margin-left:5px;border-radius:9px;background:var(--line);font-size:12px;text-align:center}
 .badge.crit{background:var(--crit);color:#fff}.badge.warn{background:var(--warn);color:#000}.badge.update{background:var(--update);color:#fff}
-main{max-width:1100px;margin:auto;padding:16px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px;margin-bottom:6px}
+main{padding:16px;min-width:0}.shell{max-width:1600px;margin:auto}
+@media(min-width:1100px){.shell{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px;padding:0 16px}
+ nav{position:sticky;top:calc(var(--hh,64px) + 16px);align-self:start;flex-direction:column;gap:6px;padding:16px 0;border:0;background:none;overflow-x:visible;overflow-y:auto;max-height:calc(100vh - var(--hh,64px) - 16px);z-index:1}
+ nav button{display:grid;grid-template-columns:26px 1fr auto;align-items:center;text-align:left;white-space:normal;border:1px solid var(--line);border-left:3px solid var(--line);border-radius:10px;background:var(--panel);padding:9px 10px;color:var(--text)}
+ nav button:hover{background:var(--panel2)}nav button.on{border-color:var(--line);border-left-color:var(--brand2);background:var(--panel2)}
+ nav .ti{display:block;font-size:17px}nav small{display:block;color:var(--mute);font-size:12px;margin-top:1px}nav .badge{margin-left:6px}
+ main{padding:16px 0}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:6px}
 .tile{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--ok);border-radius:10px;padding:10px 12px;cursor:pointer}
 .tile.crit{border-top-color:var(--crit)}.tile.warn{border-top-color:var(--warn)}.tile.update{border-top-color:var(--update)}.tile.info{border-top-color:var(--info)}
 .tile .n{font-size:13px;color:var(--mute)}.tile .s{font-size:16px;font-weight:600;margin-top:2px}
@@ -152,6 +160,33 @@ textarea{width:100%;min-height:300px;margin-top:10px;background:#010409;color:va
 .hint{color:var(--mute);font-size:13px;margin:4px 0 10px}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:9px 14px;border-radius:8px;display:none;z-index:9}
 .hide{display:none}
+#ticker{overflow:hidden;height:32px;display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--panel);margin:0 0 14px;font-size:13px;color:var(--mute)}
+.tk-track{display:inline-flex;white-space:nowrap;animation:tk 60s linear infinite;will-change:transform}.tk-still{padding:0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ticker:hover .tk-track,#ticker:focus-within .tk-track,#ticker.paused .tk-track{animation-play-state:paused}
+.tk-pause{flex:none;min-width:36px;height:30px;border:0;border-right:1px solid var(--line);border-radius:8px 0 0 8px;background:var(--panel2);color:var(--text);padding:0;cursor:pointer}.tk-view{overflow:hidden;flex:1;min-width:0}
+#ticker.hide{display:none}
+@keyframes tk{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.tk{padding:0 22px 0 12px;border-right:1px solid var(--line)}.tk.go{cursor:pointer;color:var(--text)}.tk.go:hover{text-decoration:underline}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:12px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}.stat .sl{font-size:13px;color:var(--mute)}.stat .sv{font-size:22px;font-weight:600;margin-top:2px}.stat .sn{font-size:12px;color:var(--mute)}
+.cgrid{display:grid;gap:14px}.cgrid.c2{grid-template-columns:1fr 1fr}.cgrid.c3{grid-template-columns:1fr 1fr 1fr}.cgrid .span2{grid-column:span 2}
+.ovcols{display:block}@media(min-width:1280px){.ovcols{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}}
+.ccard{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 13px;min-width:0}
+.ccard .ct{font-weight:600}.ccard .cs{font-size:13px;color:var(--mute);margin:2px 0 8px}
+.chart{display:block;max-width:100%;height:auto;touch-action:pan-y}.chart .grid{stroke:#262c34;stroke-width:1}.chart .base{stroke:#484f58;stroke-width:1}
+.chart .ax{fill:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}.chart .val{fill:var(--text);font-size:12px}
+.chart .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.chart .end{stroke:var(--panel);stroke-width:2}
+.chart .ref{stroke:var(--mute);stroke-width:1.5;stroke-dasharray:6 4}.chart .cross{stroke:var(--mute);stroke-width:1}.chart .hit{fill:transparent}.chart .nodata{fill:#484f58}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--mute);margin:0 0 6px}.legend>span{display:inline-flex;align-items:center;gap:6px}
+.lkey{display:inline-block;width:14px;height:2px;border-radius:1px}.bkey{display:inline-block;width:10px;height:10px;border-radius:2px}
+.ctip{position:absolute;display:none;z-index:5;pointer-events:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;white-space:nowrap;box-shadow:0 4px 14px #0008}
+.ctip .tr{display:flex;align-items:center;gap:6px}.ctip .key{display:inline-block;width:12px;height:2px}
+.mini{margin-bottom:6px}.mini .mt{font-size:13px;margin:4px 0 0}
+.hbars{display:grid;gap:3px}.hrow{display:grid;grid-template-columns:minmax(90px,38%) 1fr;align-items:center;gap:8px;font-size:13px;padding:3px 0;border-radius:4px}
+.hrow:hover,.hrow:focus{background:var(--panel2);outline:none}.hl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.htrack{display:flex;align-items:center;gap:6px;min-width:0}.hbar{height:12px;border-radius:0 4px 4px 0;flex:none}.hv{font-size:12px;color:var(--mute);white-space:nowrap}
+.tview summary{font-size:12px;color:var(--mute);cursor:pointer;margin-top:6px}.tscroll{max-height:220px;overflow:auto}.tview table{font-size:12px;font-variant-numeric:tabular-nums}
+@media (max-width:600px){.stat .sv{font-size:18px}}
 .small{padding:3px 10px;font-size:13px}.maintbar{border-color:var(--warn);margin-bottom:12px}
 .modal{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-start;justify-content:center;padding:60px 12px;z-index:50;overflow:auto}.modal>.panel{max-width:640px;width:100%;margin:0!important}
 #maintbtn.on{border-color:var(--warn);color:var(--warn)}.lostbar{border-color:var(--crit);margin-bottom:12px}
@@ -175,16 +210,19 @@ input,select{font:inherit;background:#010409;color:var(--text);border:1px solid 
 <span class="pill" id="status">…</span><span class="meta" id="meta" onclick="openTiming()" title="Change how often checks run"></span>
 <button id="maintbtn" onclick="openMaint()" title="Silence alerts while you upgrade or restart something">🛠 Maintenance</button>
 <button class="primary" id="runbtn" onclick="runNow()">Run checks now</button></div>
-<nav id="tabs"></nav></header>
+</header>
+<div class="shell"><nav id="tabs" aria-label="Pages"></nav>
 <main>
+<div id="ticker" class="hide" aria-label="Lab facts and tips"></div>
 <section id="tab-overview"></section>
+<section id="tab-day" class="hide"></section>
 <section id="tab-updates" class="hide"></section>
 <section id="tab-map" class="hide"></section>
 <section id="tab-history" class="hide"></section>
 <section id="tab-tools" class="hide"></section>
 <section id="tab-audit" class="hide"></section>
 <section id="tab-settings" class="hide"></section>
-</main><footer>🩺 Lab Doctor · a <a href="https://kamer79.github.io/labnextdoor/" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none"><b>Lab Next Door</b></a> project · by Karim Amer<br><b>Build. Break. Learn.</b><div><a class="support" href="https://paypal.me/KarimAmer914" target="_blank" rel="noopener noreferrer"><span class="sup-icon">☕</span><span><b>Support via PayPal</b><small>If Lab Doctor helps your lab, buy me a coffee</small></span></a></div></footer><div class="toast" id="toast"></div>
+</main></div><footer>🩺 Lab Doctor · a <a href="https://kamer79.github.io/labnextdoor/" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none"><b>Lab Next Door</b></a> project · by Karim Amer<br><b>Build. Break. Learn.</b><div><a class="support" href="https://paypal.me/KarimAmer914" target="_blank" rel="noopener noreferrer"><span class="sup-icon">☕</span><span><b>Support via PayPal</b><small>If Lab Doctor helps your lab, buy me a coffee</small></span></a></div></footer><div class="toast" id="toast"></div>
 <script>
 let R=null, TAB=location.hash.slice(1)||'overview', HF='all';
 let PROOF=(()=>{const m=/^(\d{4}-\d{2})\.(\d+)\.([0-9a-f]{16})$/.exec(new URLSearchParams(location.search).get('proof')||'');return m?m[1]+' · '+m[2]+' records · '+m[3]:''})();
@@ -205,13 +243,19 @@ function card(f){const c=el('div',{class:'card '+f.level},el('div',{class:'t'},f
  if(f.cause)c.append(el('div',{class:'l'},el('span',{class:'k'},'Likely cause: '),f.cause));
  if(f.fix)c.append(el('div',{class:'l'},el('span',{class:'k'},'Known fix: '),f.fix));
  if(f.id==='ver.self'&&f.level==='update')c.append(el('div',{class:'l'},el('button',{class:'small primary',onclick:goUpdate},'⬆ Update Lab Doctor'),' '));
- if(f.link&&f.link.startsWith('https://'))c.append(el('div',{class:'l'},el('a',{href:f.link,target:'_blank',rel:'noopener'},'Release notes ↗')));const fb=fixBox(f);if(fb)c.append(fb);if(['warn','crit','update'].includes(f.level))c.append(el('div',{class:'l',style:'text-align:right'},el('button',{class:'small',title:'Hide this until it clears and comes back, or becomes critical',onclick:e=>dismissF(f,e.target)},'Dismiss')));return c}
+ if(f.link&&f.link.startsWith('https://'))c.append(el('div',{class:'l'},el('a',{href:f.link,target:'_blank',rel:'noopener'},'Release notes ↗')));const fb=fixBox(f);if(fb)c.append(fb);const ch=chartFor(f);if(['warn','crit','update'].includes(f.level))c.append(el('div',{class:'l',style:'text-align:right'},ch?el('button',{class:'small',style:'margin-right:8px',title:'Open the Day to day chart for this',onclick:()=>dashGo(ch)},'📈 See the chart'):null,el('button',{class:'small',title:'Hide this until it clears and comes back, or becomes critical',onclick:e=>dismissF(f,e.target)},'Dismiss')));return c}
+// 1.2.0: problems that have a chart on the Day to day tab
+function chartFor(f){if(f.level!=='warn'&&f.level!=='crit')return null;const id=f.id||'';return/^internet\./.test(id)?'#ch-speed':/^node\./.test(id)?'#ch-nodes':/^backup\./.test(id)?'#ch-bak':null}
 function row(f){const t=el('div',{},el('div',{},f.title));const x=[f.detail,f.cause&&('Likely cause: '+f.cause),f.fix&&('Known fix: '+f.fix)].filter(Boolean).join('\n');
  if(x)t.append(el('div',{class:'x'},x));return el('div',{class:'row'},el('span',{class:'dot '+f.level}),t)}
 function problems(){return R.findings.filter(f=>(f.level==='crit'||f.level==='warn')&&!f.root)}
-function tabs(){const p=problems(), u=R.findings.filter(f=>f.level==='update').length;
- const defs=[['overview','Overview',p.length,worst(p)],['updates','Updates',u,'update'],['map','Map',0,''],['history','History',0,''],['audit','Audit',0,''],['tools','Tools',0,''],['settings','⚙️ Settings',0,'']];
- $('tabs').replaceChildren(...defs.map(([id,name,n,l])=>el('button',{class:TAB===id?'on':'',onclick:()=>{TAB=id;location.hash=id;if(id==='audit')$('tab-audit').dataset.loaded='';if(id==='settings')$('tab-settings').dataset.loaded='';if(id==='map')$('tab-map').dataset.loaded='';render()}},name,n?el('span',{class:'badge '+l},String(n)):null)));
+// 1.2.0: on a computer the tabs are cards in a side menu: icon, name and what is in it
+const TABINFO={overview:['🩺','What needs attention'],day:['📈','Charts of your lab'],updates:['⬆️','New versions'],map:['🗺️','What depends on what'],history:['🕘','Problems and events'],audit:['🔏','Everything Lab Doctor did'],tools:['🧰','AI prompt, test alerts'],settings:['⚙️','Change the setup']};
+function setHH(){const h=document.querySelector('header');if(h)document.documentElement.style.setProperty('--hh',h.offsetHeight+'px')}
+window.addEventListener('resize',setHH);
+function tabs(){setHH();const p=problems(), u=R.findings.filter(f=>f.level==='update').length;
+ const defs=[['overview','Overview',p.length,worst(p)],['day','Day to day',0,''],['updates','Updates',u,'update'],['map','Map',0,''],['history','History',0,''],['audit','Audit',0,''],['tools','Tools',0,''],['settings','Settings',0,'']];
+ $('tabs').replaceChildren(...defs.map(([id,name,n,l])=>el('button',{class:TAB===id?'on':'','aria-current':TAB===id?'page':null,onclick:()=>{TAB=id;location.hash=id;if(id==='audit')$('tab-audit').dataset.loaded='';if(id==='settings')$('tab-settings').dataset.loaded='';if(id==='map')$('tab-map').dataset.loaded='';render();if(innerWidth>=1100)scrollTo({top:0})}},el('span',{class:'ti','aria-hidden':'true'},TABINFO[id][0]),el('span',{},name,el('small',{},TABINFO[id][1])),n?el('span',{class:'badge '+l},String(n)):null)));
  for(const[id]of defs)$('tab-'+id).classList.toggle('hide',TAB!==id||!!WIZ)}
 function header(){$('ver').textContent='v'+R.version;const w=worst(problems());
  const s=$('status');s.className='pill '+(w==='crit'?'crit':w==='warn'?'warn':'ok');
@@ -225,17 +269,17 @@ function overview(){const box=$('tab-overview');const open={};box.querySelectorA
   const txt=RANK[w]>=3?`${ok} OK`+(notes?` · ${notes} note${notes>1?'s':''}`:''):c.id==='updates'?`${bad} available`:`${bad} to look at`;
   tiles.append(el('div',{class:'tile '+(w==='info'?'ok':w),onclick:()=>{if(c.id==='updates'){TAB='updates';location.hash='updates';render();return}const d=$('sec-'+c.id);if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'})}}},el('div',{class:'n'},c.icon+' '+c.name),el('div',{class:'s'},txt)))}
  const probs=problems().sort((a,b)=>RANK[a.level]-RANK[b.level]);
- const mb=maintBanner();const parts=mb?[mb,tiles,el('h2',{},'Needs attention')]:[tiles,el('h2',{},'Needs attention')];
+ const mb=maintBanner();const head=mb?[mb,tiles]:[tiles];const parts=[el('h2',{},'Needs attention')];
  parts.push(...(probs.length?probs.map(card):[el('div',{class:'empty'},R.ran_at?'Nothing needs attention right now. ✅':'Waiting for the first check…')]));
  const xb=maintBox();if(xb){xb.open=('sec-maint' in open)?open['sec-maint']:false;parts.push(xb)}
  const db=dismissedBox();if(db){db.open=('sec-dismissed' in open)?open['sec-dismissed']:false;parts.push(db)}
- parts.push(el('h2',{},'All checks'));
+ const right=[el('h2',{},'All checks')];
  for(const c of R.categories){if(c.id==='updates')continue;const fs=R.findings.filter(f=>f.category===c.id);if(!fs.length)continue;
   fs.sort((a,b)=>RANK[a.level]-RANK[b.level]);const w=worst(fs);const id='sec-'+c.id;const d=el('details',{class:'section',id});
   d.open=id in open?open[id]:false;
   const nOk=fs.filter(f=>f.level==='ok').length,nNote=fs.filter(f=>f.level==='info').length,nBad=fs.length-nOk-nNote;
-  d.append(el('summary',{},el('span',{class:'dot '+(w==='info'?'ok':w)}),c.icon+' '+c.name,el('span',{class:'c'},[nBad?`${nBad} to look at`:'',`${nOk} OK`,nNote?`${nNote} note${nNote>1?'s':''}`:''].filter(Boolean).join(' · '))),...fs.map(row));parts.push(d)}
- box.replaceChildren(...parts)}
+  d.append(el('summary',{},el('span',{class:'dot '+(w==='info'?'ok':w)}),c.icon+' '+c.name,el('span',{class:'c'},[nBad?`${nBad} to look at`:'',`${nOk} OK`,nNote?`${nNote} note${nNote>1?'s':''}`:''].filter(Boolean).join(' · '))),...fs.map(row));right.push(d)}
+ box.replaceChildren(...head,el('div',{class:'ovcols'},el('div',{},...parts),el('div',{},...right)))}
 // ---- Map tab: how the lab hangs together (0.9.14) ----
 let MAPD=null;
 const HOW={discovered:['Proxmox','Read directly from Proxmox'],inferred:['matched','Matched by Lab Doctor (name, address or folder)'],configured:['yours','Set by you on this tab']};
@@ -388,7 +432,9 @@ function copyPrompt(){const t=$('prompt');if(!t.value)return toast('Generate it 
 async function test(p){toast('Sending…');toast(await(await fetch(p,{method:'POST'})).text())}
 async function runNow(){await fetch('/run',{method:'POST',headers:{'X-Lab-Doctor':'1'}});toast('Checks started');load()}
 let AM=null;
-async function auditTab(month){const box=$('tab-audit');box.dataset.loaded=1;const d=await(await fetch('/api/audit'+(month||AM?'?month='+(month||AM):''))).json();AM=d.month;
+async function auditTab(month){const box=$('tab-audit');box.dataset.loaded=1;const ar=await fetch('/api/audit'+(month||AM?'?month='+(month||AM):''));
+ if(ar.status===401){box.dataset.loaded='';box.replaceChildren(el('div',{class:'empty'},'🔒 The audit log needs the Settings password. ',el('button',{class:'small',onclick:()=>{TAB='settings';location.hash='settings';$('tab-settings').dataset.loaded='';render()}},'Log in')));return}
+ const d=await ar.json();AM=d.month;
  const K={'ai.summary':['ok','🤖 AI summary'],'ai.summary.failed':['crit','🤖 AI failed'],'alert':['update','🔔 Alert'],'prompt.generated':['','📋 Prompt'],'escalation.round':['warn','↔ Escalation'],
  'settings.changed':['warn','⚙️ Settings'],'secret.set':['warn','🔑 Key saved'],'secret.removed':['warn','🔑 Disconnected'],'integration.test':['','🧪 Test'],'login':['','🔓 Login'],'login.failed':['crit','🔒 Wrong password'],'audit.pruned':['','🗂️ Cleanup'],'update.started':['update','⬆️ Update'],'update.installed':['update','⬆️ Update'],'update.finished':['ok','⬆️ Updated'],'update.failed':['crit','⬆️ Update failed'],'update.rollback':['warn','↩️ Roll back'],'fix.offered':['','🔧 Fix offered'],'fix.approved':['warn','🔧 Fix approved'],'fix.verified':['ok','✓ Fix verified'],'fix.unverified':['crit','✗ Fix not confirmed'],'fix.result':['ok','🔧 Fix result'],'dismiss':['','🙈 Dismissed'],'dismiss.ended':['','👁️ Back on the list'],'maintenance.started':['warn','🛠 Maintenance'],'maintenance.ended':['ok','🛠 Maintenance over'],'fix.link.revoked':['','🔧 Link closed'],'pin.learned':['','🔒 Certificate remembered'],'pin.mismatch':['crit','🔒 Certificate changed'],'pin.trusted':['warn','🔒 Certificate trusted'],'update.copy_failed':['crit','⬆️ Install failed'],'access.denied':['','🔒 Refused'],'tls.certificate':['warn','🔒 HTTPS certificate'],'tls.ca':['warn','🔒 Lab Doctor CA'],'audit.checkpoint':['','🔏 Proof']};
  const line=r=>r.kind==='alert'?`${r.channel}: ${r.title}`+(r.ok?'':' — FAILED'):r.kind.startsWith('ai.')?`${r.title} (${r.model}${r.seconds?', '+r.seconds+' s':''})`:r.kind==='prompt.generated'?'Prompt generated for an outside AI':(r.title||'');
@@ -504,6 +550,9 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
   el('div',{class:'hint',style:'margin-top:10px'},'NAS'),nasBox,el('button',{onclick:()=>nasBox.append(nasRow({}))},'+ Add NAS'),' ',
   el('button',{class:'primary',onclick:e=>saveSettings({pve_hosts:val('set-pve').split(/[\s,]+/).filter(Boolean),router_ip:val('set-router'),pihole_ip:val('set-ph'),page_url:val('set-url'),lab_description:val('set-desc'),
    nas:[...nasBox.querySelectorAll('.nasrow')].map(r=>({name:r.querySelector('.n-name').value,ip:r.querySelector('.n-ip').value,fix:r.querySelector('.n-fix').value}))},e.target)},'Save addresses'));
+ const page=panel('📺 Overview page','The strip of lab facts and tips at the top of the Overview. It stops when you touch it or point at it.',
+  fld('Show the moving strip',sw('set-tk',v.ticker??true)),
+  el('button',{class:'primary',onclick:e=>saveSettings({ticker:on('set-tk')},e.target)},'Save'));
  const hist=panel('🗂️ History and audit log','The audit log is always on and can\'t be switched off here. You can only choose how long old months are kept.',
   fld('Keep event history',opts('set-ev',v.events_keep_days??0,[[0,'Forever'],[30,'30 days'],[90,'90 days'],[180,'6 months'],[365,'1 year']])),
   fld('Keep audit log',opts('set-au',v.audit_keep_months??0,[[0,'Forever'],[12,'12 months'],[24,'2 years'],[36,'3 years']])),
@@ -514,7 +563,7 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
    el('button',{style:'margin-left:auto',title:'Connect Proxmox and find your apps step by step',onclick:()=>wizOpen()},'🧭 Setup wizard'),
    el('button',{onclick:async()=>{await api('/api/logout',{});S=null;settingsTab()}},'Log out')),
   el('p',{class:'hint'},'Connect or change an outside service at any time. Every change here is written to the Audit tab (never the keys themselves).'),ints,
-  el('h2',{},'Checks'),timing,panel('🛠 Maintenance mode','Silence alerts while you upgrade or restart something. It now lives on the 🛠 Maintenance button at the top of every tab.',el('button',{onclick:openMaint},'Open maintenance')),el('h2',{},'Access'),accessPanel(),el('h2',{},'Lab Doctor'),panel('⬆️ Lab Doctor version','',el('div',{id:'updbox'},el('div',{class:'hint'},'Loading…'))),checks,alerts,ai,services,lab,hist);updPanel()}
+  el('h2',{},'Checks'),timing,panel('🛠 Maintenance mode','Silence alerts while you upgrade or restart something. It now lives on the 🛠 Maintenance button at the top of every tab.',el('button',{onclick:openMaint},'Open maintenance')),el('h2',{},'Access'),accessPanel(),el('h2',{},'Lab Doctor'),panel('⬆️ Lab Doctor version','',el('div',{id:'updbox'},el('div',{class:'hint'},'Loading…'))),checks,alerts,ai,services,lab,page,hist);updPanel()}
 let U=null;
 async function updPanel(){const[ok,d]=await api('/api/update');if(ok){U=d;drawUpd()}}
 function drawUpd(){const box=$('updbox');if(!box||!U)return;const newer=U.latest&&U.latest!==U.current&&vt(U.latest)>vt(U.current);
@@ -630,7 +679,7 @@ function tlsBox(){const t=S.tls||{};if(!t.fingerprint&&!t.problem)return null;
    el('div',{style:'margin-top:4px'},'If the download doesn\'t start, type this address in the browser: ',el('b',{},caUrl(t)),'. Chrome may say the file is from an insecure connection: choose Keep (or Download anyway); you check its fingerprint after installing.'),
    el('details',{style:'margin-top:6px'},el('summary',{},'How to install it'),
     el('div',{},el('b',{},'Windows (Chrome, Edge): '),'open the downloaded lab-doctor-ca.crt → Install Certificate… → Current User → Next → "Place all certificates in the following store" → Browse… → Trusted Root Certification Authorities → OK → Next → Finish → Yes. Close the browser completely and open the page again.'),
-    el('div',{style:'margin-top:4px'},el('b',{},'Android: '),'Settings → Security (or Security & privacy) → More security settings → Encryption & credentials → Install a certificate → CA certificate → Install anyway → pick lab-doctor-ca.crt from Downloads. Menu names differ a little between phone makers; search Settings for "CA certificate". Then check it: Encryption & credentials → Trusted credentials → User → Lab Doctor CA: its SHA-256 fingerprint must be the one above. If it isn\'t, remove it, because the file was changed on the way.'),
+    el('div',{style:'margin-top:4px'},el('b',{},'Android: '),'Don\'t open the downloaded file directly: some phones then install it as "VPN and apps", which Chrome ignores. Instead: Settings → Security (or Security & privacy) → More security settings → Encryption & credentials → Install a certificate (on some phones Install from storage) → choose CA certificate → Install anyway → pick lab-doctor-ca.crt from Downloads. Menu names differ a little between phone makers. If Lab Doctor CA shows under User credentials, it went in the wrong way: remove it there and install it again as above. Then check it: Encryption & credentials → Trusted credentials → User → Lab Doctor CA: its SHA-256 fingerprint must be the one above. If it isn\'t, remove it, because the file was changed on the way.'),
     el('div',{style:'margin-top:4px'},el('b',{},'Firefox: '),'it keeps its own list: Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import… → tick "Trust this CA to identify websites".'),
     el('div',{style:'margin-top:4px'},'If you earlier trusted the old page certificate "Lab Doctor (labdoctor)" on Windows, you can remove it: Start → type "Manage user certificates" → Trusted Root Certification Authorities → Certificates → right-click it → Delete.'))):null,
   t.fingerprint?el('div',{style:'margin-top:8px'},'Page certificate fingerprint (SHA-256):'):null,t.fingerprint?mono(t.fingerprint):null,
@@ -732,7 +781,148 @@ function wizDone(){const W=WIZ;const pve=!!(W.pve||(W.st&&W.st.connected));
   el('button',{class:'primary',onclick:async e=>{e.target.disabled=true;const[ok,d]=await api('/api/wizard/done',{});if(!ok){e.target.disabled=false;return toast(d.error||'Failed')}
    toast(pve?'Setup finished — first check running':'Setup finished');wizClose()}},'Finish')]}
 function redrawInts(){if(WIZ&&WIZ.step===5)wizDraw();else settingsRender()}
-function render(){if(!R)return;header();tabs();if(TAB==='overview')overview();if(TAB==='updates')updates();if(TAB==='history')history();if(TAB==='audit'&&!$('tab-audit').dataset.loaded)auditTab();if(TAB==='tools')tools();if(TAB==='map')mapTab();if(TAB==='settings'&&!$('tab-settings').dataset.loaded)settingsTab()}
+// ---- Overview dashboard and ticker (1.2.0): charts drawn here, numbers from /api/dashboard ----
+let D=null,D_AT=0,D_RAN=-1;const DASH=document.createElement('div');DASH.id='dash';
+const NS='http://www.w3.org/2000/svg',C1='#338ced',C2='#e76624';
+function sv(tag,a={},...k){const e=document.createElementNS(NS,tag);for(const[x,y]of Object.entries(a))if(y!=null)e.setAttribute(x,y);for(const c of k)if(c!=null)e.append(c.nodeType?c:document.createTextNode(c));return e}
+function fmtSpeed(k){return k>=1024?(k/1024).toFixed(1)+' MB/s':Math.round(k)+' KB/s'}
+function fmtSize(b){const u=['B','KB','MB','GB','TB'];let i=0;while(b>=1024&&i<4){b/=1024;i++}return(b>=10||!i?Math.round(b):b.toFixed(1))+' '+u[i]}
+function fmtDur(s){return s>=3600?Math.floor(s/3600)+' h '+Math.round(s%3600/60)+' min':s>=60?Math.round(s/60)+' min':s+' s'}
+function agoD(t){const s=Math.max(0,(D?D.now:Date.now()/1000)-t);return s<90?'just now':s<5400?Math.round(s/60)+' min ago':s<172800?Math.round(s/3600)+' h ago':Math.round(s/86400)+' days ago'}
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function hm(t){const d=new Date(t*1000);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+function dn(t){const d=new Date(t*1000);return WD[d.getDay()]+' '+d.getDate()}
+function dd(s){const[y,m,d]=s.split('-').map(Number);return MO[m-1]+' '+d}
+function dayTicks(x0,x1){const out=[],d=new Date(x0*1000);d.setHours(24,0,0,0);for(let t=d/1000;t<=x1;t+=86400)out.push([t,WD[new Date(t*1000).getDay()]]);return out}
+function hourTicks(x0,x1){const out=[],d=new Date(x0*1000);d.setMinutes(0,0,0);d.setHours(Math.ceil((d.getHours()+1)/6)*6);for(let t=d/1000;t<=x1;t+=21600)out.push([t,hm(t)]);return out}
+function niceMax(v,min){v=Math.max(v,min);const p=Math.pow(10,Math.floor(Math.log10(v))),f=v/p;return(f<=1?1:f<=2?2:f<=5?5:10)*p}
+function tipShow(card,x,y,kids){let t=card.querySelector('.ctip');if(!t){t=el('div',{class:'ctip'});card.append(t)}t.replaceChildren(...kids);t.style.display='block';
+ const cw=card.clientWidth,tw=t.offsetWidth;t.style.left=Math.max(4,Math.min(cw-tw-4,x+12))+'px';t.style.top=Math.max(4,y-t.offsetHeight-8)+'px'}
+function tipHide(card){const t=card.querySelector('.ctip');if(t)t.style.display='none'}
+function tipRow(color,value,name){return el('div',{class:'tr'},color?el('span',{class:'key',style:'background:'+color}):null,el('b',{},value),' ',el('span',{class:'muted'},name))}
+function cardXY(card,ev){const r=card.getBoundingClientRect();return[ev.clientX-r.left,ev.clientY-r.top]}
+// A line chart: thin lines, a dashed reference line, a crosshair that finds the nearest time, one tooltip for every series.
+function lineChart(o){const W=o.w,H=o.h||150,L=64,Rr=12,T=12,B=o.noX?6:22,pw=W-L-Rr,ph=H-T-B;
+ const x=t=>L+(t-o.x0)/(o.x1-o.x0)*pw,y=v=>T+ph-Math.min(v,o.ymax)/o.ymax*ph;
+ const g=sv('svg',{viewBox:`0 0 ${W} ${H}`,width:W,height:H,class:'chart',role:'img','aria-label':o.label});
+ for(const v of o.yticks)g.append(sv('line',{x1:L,x2:W-Rr,y1:y(v),y2:y(v),class:v?'grid':'base'}),sv('text',{x:L-6,y:y(v)+4,'text-anchor':'end',class:'ax'},o.yfmt(v)));
+ if(!o.noX)for(const[t,l]of o.xticks)if(t>o.x0&&t<o.x1)g.append(sv('text',{x:x(t),y:H-6,'text-anchor':'middle',class:'ax'},l));
+ if(o.ref&&o.ref.v<o.ymax)g.append(sv('line',{x1:L,x2:W-Rr,y1:y(o.ref.v),y2:y(o.ref.v),class:'ref'}),sv('text',{x:W-Rr,y:y(o.ref.v)-5,'text-anchor':'end',class:'ax'},o.ref.label));
+ for(const s of o.series){let d='',prev=null;for(const[t,v]of s.pts){if(v==null){prev=null;continue}d+=(prev==null||t-prev>o.gap?'M':'L')+x(t).toFixed(1)+' '+y(v).toFixed(1);prev=t}
+  g.append(sv('path',{d,class:'ln',stroke:s.color}));const last=[...s.pts].reverse().find(p=>p[1]!=null);
+  if(last)g.append(sv('circle',{cx:x(last[0]),cy:y(last[1]),r:4,fill:s.color,class:'end'}))}
+ const ch=sv('line',{y1:T,y2:T+ph,class:'cross',visibility:'hidden'});g.append(ch);
+ const times=[...new Set(o.series.flatMap(s=>s.pts.map(p=>p[0])))].sort((a,b)=>a-b);
+ const lnMove=ev=>{if(!times.length)return;const r=g.getBoundingClientRect(),t=o.x0+((ev.clientX-r.left)/r.width*W-L)/pw*(o.x1-o.x0);
+  let best=times[0];for(const tt of times)if(Math.abs(tt-t)<Math.abs(best-t))best=tt;ch.setAttribute('x1',x(best));ch.setAttribute('x2',x(best));ch.setAttribute('visibility','visible');
+  const rows=o.series.map(s=>{const p=s.pts.find(p=>p[0]===best);return tipRow(o.series.length>1?s.color:null,p&&p[1]!=null?o.vfmt(p[1]):'no data',o.series.length>1?s.name:'')});
+  const card=g.closest('.ccard'),[cx,cy]=cardXY(card,ev);tipShow(card,cx,cy,[el('div',{class:'muted'},o.tfmt(best)),...rows])};g.addEventListener('pointermove',lnMove);g.addEventListener('pointerdown',lnMove);
+ g.addEventListener('pointerleave',ev=>{if(ev.pointerType==='touch')return;ch.setAttribute('visibility','hidden');tipHide(g.closest('.ccard'))});return g}
+// Columns: one per day, rounded 4px at the top only, square at the baseline, 2px surface gap between stacked parts.
+function colPath(x,y,w,h,round){if(h<=0)return'';const r=round?Math.min(4,h,w/2):0;return`M${x} ${y+h}V${y+r}`+(r?`Q${x} ${y} ${x+r} ${y}H${x+w-r}Q${x+w} ${y} ${x+w} ${y+r}`:`H${x+w}`)+`V${y+h}Z`}
+function columns(o){const W=o.w,H=o.h||150,L=64,Rr=12,T=14,B=22,pw=W-L-Rr,ph=H-T-B,n=o.rows.length,band=pw/n,bw=Math.min(24,band-4);
+ const y=v=>T+ph-v/o.ymax*ph,g=sv('svg',{viewBox:`0 0 ${W} ${H}`,width:W,height:H,class:'chart',role:'img','aria-label':o.label});
+ for(const v of o.yticks)g.append(sv('line',{x1:L,x2:W-Rr,y1:y(v),y2:y(v),class:v?'grid':'base'}),sv('text',{x:L-6,y:y(v)+4,'text-anchor':'end',class:'ax'},o.yfmt(v)));
+ o.rows.forEach((r,i)=>{const x0=L+i*band+(band-bw)/2;let base=0;const parts=o.parts.map(p=>({p,v:r[p.key]||0})).filter(q=>q.v>0);
+  parts.forEach((q,j)=>{const top=j===parts.length-1,y0=y(base+q.v),y1=y(base)-(j?2:0);g.append(sv('path',{d:colPath(x0,y0,bw,Math.max(0,y1-y0),top),fill:q.p.color}));base+=q.v});
+  if(!parts.length&&r._none)g.append(sv('circle',{cx:x0+bw/2,cy:y(0)-3,r:2,class:'nodata'}));
+  if((n-1-i)%o.every===0)g.append(sv('text',{x:i===n-1?Math.min(W-2,x0+bw):x0+bw/2,y:H-6,'text-anchor':i===n-1?'end':'middle',class:'ax'},o.xl(r)));
+  if(o.mark&&o.mark(r)&&base>0)g.append(sv('text',{x:x0+bw/2,y:y(base)-4,'text-anchor':'middle',class:'val'},o.vfmt(base)));
+  const hit=sv('rect',{x:L+i*band,y:T,width:band,height:ph,class:'hit'});
+  const hm_=ev=>{const card=g.closest('.ccard'),[cx,cy]=cardXY(card,ev);tipShow(card,cx,cy,o.tip(r))};hit.addEventListener('pointermove',hm_);hit.addEventListener('pointerdown',hm_);hit.addEventListener('pointerleave',ev=>{if(ev.pointerType!=='touch')tipHide(g.closest('.ccard'))});g.append(hit)});
+ return g}
+function tableView(head,rows){return el('details',{class:'tview'},el('summary',{},'Show the numbers'),el('div',{class:'tscroll'},el('table',{},el('tr',{},...head.map(h=>el('th',{},h))),...rows.map(r=>el('tr',{},...r.map(c=>el('td',{},String(c))))))))}
+function chartCard(id,title,sub,body,legend,table){return el('div',{class:'ccard',id},el('div',{class:'ct'},title),sub?el('div',{class:'cs'},sub):null,legend||null,body,table||null)}
+function legendOf(items){return el('div',{class:'legend'},...items.map(([c,name,kind])=>el('span',{},el('span',{class:kind==='line'?'lkey':'bkey',style:'background:'+c}),name)))}
+async function dashLoad(force){if(!force&&D&&(R.ran_at===D_RAN||Date.now()-D_AT<60000))return;D_AT=Date.now();D_RAN=R.ran_at;
+ try{const r=await fetch('/api/dashboard');if(!r.ok)return;D=await r.json();drawDash();drawTicker()}catch(e){}}
+function drawDash(){if(!D){DASH.replaceChildren(el('div',{class:'hint'},'Loading the charts…'));return}
+ const full=DASH.clientWidth||$('tab-overview').clientWidth||600,cols=full>=1300?3:full>=760?2:1,two=cols>1,cw=Math.floor((full-14*(cols-1))/cols-26),wideW=two?Math.floor(2*(cw+26)+14-26):cw;
+ const up=D.uptime,sp=D.speed,last=sp.length?sp[sp.length-1]:null,newest=D.backups.reduce((a,b)=>b.time>(a?a.time:0)?b:a,null),
+  failed=D.backups.filter(b=>!b.ok).length,week=D.problems.slice(-7).reduce((a,d)=>a+d.warn+d.crit,0);
+ const stat=(label,value,note,target)=>el('div',{class:'stat',role:'button',tabindex:'0',onclick:()=>dashGo(target),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();dashGo(target)}}},el('div',{class:'sl'},label),el('div',{class:'sv'},value),el('div',{class:'sn'},note));
+ const stats=el('div',{class:'stats'},
+  stat('Lab Doctor running',up.pct==null?'—':up.pct+' %','of the last 30 days','#ch-up'),
+  stat('Internet test download',last?fmtSpeed(last[1]):'—',last?agoD(last[0]):'no test yet','#ch-speed'),
+  stat('Newest backup',newest?agoD(newest.time):'—',newest?(failed?`${failed} of ${D.backups.length} failed`:`${D.backups.length} guests, all OK`):'none found yet','#ch-bak'),
+  stat('New problems',String(week),'in the last 7 days','#ch-prob'));
+ const cards=[];
+ // 1. Lab Doctor itself: was it running every day?
+ {const rows=up.days.map(d=>({...d,_none:d.pct==null}));
+  const g=columns({w:cw,h:130,rows,parts:[{key:'pct',color:C1}],ymax:100,yticks:[0,50,100],yfmt:v=>v+' %',every:7,xl:r=>dd(r.d),vfmt:v=>v+' %',label:'Lab Doctor running per day, last 30 days',
+   tip:r=>[el('div',{class:'muted'},dd(r.d)),tipRow(null,r.pct==null?'not installed yet':r.pct+' %','of the day running')]});
+  const c=chartCard('ch-up','🩺 Lab Doctor itself','How much of each day Lab Doctor was running its checks. A short bar means the machine was off or Lab Doctor had stopped.',g,null,
+   tableView(['Day','Running'],up.days.map(d=>[dd(d.d),d.pct==null?'—':d.pct+' %'])));cards.push(c)}
+ // 2. Internet test download, last 7 days
+ {const x1=D.now,x0=x1-7*86400,top=Math.max(...sp.map(p=>p[1]),D.speed_warn*2),mb=top>=1024,ymax=mb?niceMax(top/1024,1)*1024:niceMax(top,100);
+  const g=lineChart({w:cw,h:150,x0,x1,ymax,yticks:[0,ymax/2,ymax],yfmt:v=>!v?'0':mb?+(v/1024).toFixed(1)+' MB/s':v+' KB/s',xticks:dayTicks(x0,x1),gap:3*3600+600,
+   series:[{name:'Test download',color:C1,pts:sp}],vfmt:fmtSpeed,tfmt:t=>dn(t)+' '+hm(t),ref:{v:D.speed_warn,label:'Slow below '+fmtSpeed(D.speed_warn)},label:'Internet test download speed, last 7 days'});
+  const c=chartCard('ch-speed','🌐 Internet speed',sp.length?'The small test download, last 7 days. Higher is better.':'No test download yet. Set a test address in Settings → Lab addresses.',g,null,
+   tableView(['Time','Speed'],sp.slice(-48).reverse().map(p=>[dn(p[0])+' '+hm(p[0]),fmtSpeed(p[1])])));cards.push(c)}
+ // 3. New problems per day, last 14 days
+ {const rows=D.problems,mx=niceMax(Math.max(...rows.map(r=>r.warn+r.crit)),4),top=Math.max(...rows.map(r=>r.warn+r.crit));
+  const g=columns({w:cw,h:150,rows,parts:[{key:'warn',color:'var(--warn)'},{key:'crit',color:'var(--crit)'}],ymax:mx,yticks:[0,mx/2,mx],yfmt:v=>String(v),every:3,xl:r=>dd(r.d),vfmt:String,
+   mark:r=>top>0&&r.warn+r.crit===top,label:'New problems per day, last 14 days',
+   tip:r=>[el('div',{class:'muted'},dd(r.d)),tipRow('var(--crit)',String(r.crit),'critical'),tipRow('var(--warn)',String(r.warn),'to look at')]});
+  const c=chartCard('ch-prob','⚠️ New problems per day','Every problem Lab Doctor found, on the day it started. Last 14 days.',g,
+   legendOf([['var(--crit)','Critical','bar'],['var(--warn)','To look at','bar']]),tableView(['Day','Critical','To look at'],rows.map(r=>[dd(r.d),r.crit,r.warn])));cards.push(c)}
+ // 4. Backups: the newest backup of each guest
+ {const mx=Math.max(1,...D.backups.map(b=>b.size));
+  const list=el('div',{class:'hbars'},...D.backups.map(b=>{const row=el('div',{class:'hrow',tabindex:'0'},el('div',{class:'hl'},(b.ok?'':'✗ ')+b.vmid+(b.name?' '+b.name:'')),
+    el('div',{class:'htrack'},el('div',{class:'hbar',style:`width:${Math.max(1.5,b.size/mx*78).toFixed(1)}%;background:${b.ok?C1:'var(--crit)'}`}),el('span',{class:'hv'},b.ok?fmtSize(b.size):'failed')));
+   const show=ev=>{const c=$('ch-bak');const[cx,cy]=ev.clientX!=null?cardXY(c,ev):[row.offsetLeft+80,row.offsetTop];tipShow(c,cx,cy,[el('div',{class:'muted'},b.vmid+(b.name?' '+b.name:'')),
+    tipRow(null,b.ok?fmtSize(b.size):'failed',b.ok?'backup size':''),tipRow(null,fmtDur(b.secs),'took'),tipRow(null,agoD(b.time),'finished')])};
+   row.addEventListener('pointermove',show);row.addEventListener('pointerdown',show);row.addEventListener('focus',show);row.addEventListener('pointerleave',ev=>{if(ev.pointerType!=='touch')tipHide($('ch-bak'))});row.addEventListener('blur',()=>tipHide($('ch-bak')));return row}));
+  const c=chartCard('ch-bak','💾 Backups','The newest backup of each guest, biggest first.'+(D.backups_more?` ${D.backups_more} smaller ones not shown.`:''),
+   D.backups.length?list:el('div',{class:'hint'},'No backups found in the last weeks of Proxmox task logs.'),null,
+   tableView(['Guest','Size','Took','Finished','Result'],D.backups.map(b=>[b.vmid+(b.name?' '+b.name:''),fmtSize(b.size),fmtDur(b.secs),agoD(b.time),b.ok?'OK':'failed'])));cards.push(c)}
+ // 5. Nodes: CPU and memory, last 24 hours, one small chart per node
+ {const names=Object.keys(D.nodes).sort(),x1=D.now,x0=x1-86400;
+  const minis=names.map(n=>{const pts=D.nodes[n],lastp=pts[pts.length-1];const now=lastp&&lastp[1]!=null?`CPU ${lastp[1]} % · memory ${lastp[2]==null?'—':lastp[2]+' %'}`:'offline now';
+   const box=el('div',{class:'mini'},el('div',{class:'mt'},el('b',{},n),' ',el('span',{class:'muted'},now)));
+   const g=lineChart({w:wideW,h:96,x0,x1,ymax:100,yticks:[0,50,100],yfmt:v=>v+' %',xticks:hourTicks(x0,x1),gap:1800,noX:n!==names[names.length-1],
+    series:[{name:'CPU',color:C1,pts:pts.map(p=>[p[0],p[1]])},{name:'Memory',color:C2,pts:pts.map(p=>[p[0],p[2]])}],vfmt:v=>v+' %',tfmt:hm,label:n+' CPU and memory, last 24 hours'});
+   box.append(g);return box});
+  const c=chartCard('ch-nodes','🖥️ Nodes','CPU and memory use of each node, last 24 hours.',names.length?el('div',{},...minis):el('div',{class:'hint'},'No node numbers yet. They need the Proxmox connection.'),
+   names.length?legendOf([[C1,'CPU','line'],[C2,'Memory','line']]):null,
+   tableView(['Node','Time','CPU','Memory'],names.flatMap(n=>D.nodes[n].slice(-6).reverse().map(p=>[n,hm(p[0]),p[1]==null?'offline':p[1]+' %',p[2]==null?'—':p[2]+' %']))));cards.push(c)}
+ const empty=!D.since?el('p',{class:'hint'},'The charts fill in as Lab Doctor runs. The first points appear within 10 minutes.'):null;
+ if(two)cards[cards.length-1].classList.add('span2');
+ DASH.replaceChildren(...[el('h2',{},'Your lab, day to day'),stats,empty].filter(Boolean),el('div',{class:'cgrid c'+cols},...cards))}
+function dayTab(){const box=$('tab-day');if(DASH.parentNode!==box)box.replaceChildren(DASH);drawDash();dashLoad()}
+// On a phone a value box stays after a tap; a tap anywhere else closes it.
+document.addEventListener('pointerdown',ev=>{if(ev.target.closest&&ev.target.closest('.chart,.hrow'))return;document.querySelectorAll('.ctip').forEach(t=>t.style.display='none');document.querySelectorAll('.chart .cross').forEach(c=>c.setAttribute('visibility','hidden'))});
+function dashGo(target){if(target.startsWith('#')){if(TAB!=='day'){TAB='day';location.hash='day';render()}const e=document.querySelector(target);if(e){e.scrollIntoView({behavior:'smooth',block:'center'});e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1600)}}
+ else{TAB=target;location.hash=target;render()}}
+// ---- Ticker: live facts about the lab plus tips. Problems never go here (they stay in "Needs attention"). ----
+const TIPS=[['💡','Tap a tile at the top to jump to its checks.',null],['💡','🛠 Maintenance silences alerts while you restart something.',null],
+ ['🗺️','The Map tab shows what depends on what.','map'],['🔏','A weekly proof on Telegram shows the audit log was not changed.','audit'],
+ ['⚙️','Switch off checks you don\'t need in Settings.','settings'],['📈','New in 1.2: charts of your lab in the Day to day tab.','day'],
+ ['🤝','Lab Doctor never changes your lab without your OK.',null],['🧩','Build. Break. Learn.',null]];
+let TK_KEY='',TK_I=0,TK_PAUSED=false,TK_STRUCT='',TK_TRACK=null;const RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tickerItems(){const it=[],u=R.findings.filter(f=>f.level==='update').length;
+ if(u)it.push(['⬆️',`${u} update${u>1?'s':''} available`,'updates']);
+ if(D){if(D.uptime.pct!=null)it.push(['🩺',`Lab Doctor ran ${D.uptime.pct} % of the last 30 days`,'#ch-up']);
+  const sp=D.speed[D.speed.length-1];if(sp)it.push(['🌐',`Internet test download ${fmtSpeed(sp[1])}, ${agoD(sp[0])}`,'#ch-speed']);
+  const b=D.backups.reduce((a,x)=>x.time>(a?a.time:0)?x:a,null);if(b)it.push(['💾',`Newest backup finished ${agoD(b.time)}`,'#ch-bak']);
+  let busy=null;for(const[n,p]of Object.entries(D.nodes)){const l=p[p.length-1];if(l&&l[1]!=null&&(!busy||l[1]>busy[1]))busy=[n,l[1]]}
+  if(busy)it.push(['🖥️',`Busiest node now: ${busy[0]}, CPU ${busy[1]} %`,'#ch-nodes'])}
+ return it.concat(TIPS)}
+function drawTicker(){const t=$('ticker');const on=R&&R.ticker!==false&&TAB==='overview'&&!WIZ;t.classList.toggle('hide',!on);if(!on)return;
+ const items=tickerItems(),key=JSON.stringify(items);if(key===TK_KEY)return;
+ const struct=items.map(i=>i[0]+'|'+(i[2]||'')).join('~');
+ if(!RM&&TK_TRACK&&struct===TK_STRUCT&&t.contains(TK_TRACK)){TK_KEY=key;const sp=TK_TRACK.children;items.forEach((it,k)=>{sp[k].textContent=sp[k+items.length].textContent=it[0]+' '+it[1]});return}
+ TK_KEY=key;TK_STRUCT=struct;
+ const one=(it,hidden)=>el('span',{class:'tk'+(it[2]?' go':''),role:it[2]&&!hidden?'button':null,tabindex:it[2]&&!hidden?'0':null,'aria-hidden':hidden?'true':null,
+  onclick:it[2]?()=>dashGo(it[2]):null,onkeydown:it[2]?e=>{if(e.key==='Enter')dashGo(it[2])}:null},it[0]+' '+it[1]);
+ const pb=el('button',{class:'tk-pause','aria-label':TK_PAUSED?'Play the strip':'Pause the strip',title:TK_PAUSED?'Play':'Pause',onclick:e=>{TK_PAUSED=!TK_PAUSED;t.classList.toggle('paused',TK_PAUSED);const b=e.currentTarget;b.textContent=TK_PAUSED?'▶':'⏸';b.title=TK_PAUSED?'Play':'Pause';b.setAttribute('aria-label',TK_PAUSED?'Play the strip':'Pause the strip')}},TK_PAUSED?'▶':'⏸');
+ t.classList.toggle('paused',TK_PAUSED);
+ if(RM){TK_I%=items.length;t.replaceChildren(pb,el('div',{class:'tk-still tk-view'},one(items[TK_I])));return}
+ const track=el('div',{class:'tk-track'},...items.map(i=>one(i)),...items.map(i=>one(i,true)));TK_TRACK=track;t.replaceChildren(pb,el('div',{class:'tk-view'},track));
+ requestAnimationFrame(()=>{track.style.animationDuration=Math.max(20,track.scrollWidth/2/45)+'s'})}
+if(RM)setInterval(()=>{if(R&&TAB==='overview'&&!TK_PAUSED){TK_I++;TK_KEY='';drawTicker()}},7000);
+let RS_T=0;window.addEventListener('resize',()=>{clearTimeout(RS_T);RS_T=setTimeout(()=>{if(D&&TAB==='day')drawDash()},250)});
+function render(){if(!R)return;header();tabs();drawTicker();if(TAB==='overview'){overview();dashLoad()}if(TAB==='day')dayTab();if(TAB==='updates')updates();if(TAB==='history')history();if(TAB==='audit'&&!$('tab-audit').dataset.loaded)auditTab();if(TAB==='tools')tools();if(TAB==='map')mapTab();if(TAB==='settings'&&!$('tab-settings').dataset.loaded)settingsTab()}
 // When the page can't reach Lab Doctor. The usual cause after an update or a new certificate: the browser accepted
 // the OLD certificate for this tab and silently refuses the new one for background requests. Only a reload shows
 // its warning (with Proceed), so say that plainly instead of "retrying" forever.
@@ -858,6 +1048,8 @@ class Handler(BaseHTTPRequestHandler):
                                                         "telegram": bool(SECRETS.get("TELEGRAM_BOT_TOKEN"))},
                                         "records": read_audit(month)}),
                        "application/json")
+        elif self.path == "/api/dashboard":
+            self._json(200, dashboard())
         elif self.path == "/api/session":
             SECRETS.update(load_secrets())
             self._json(200, {"admin_set": bool(SECRETS.get("ADMIN_PASS_HASH")), "logged_in": bool(self._session()),

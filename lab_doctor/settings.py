@@ -61,6 +61,7 @@ SETTINGS_FIELDS = {
     "audit_checkpoints": ("bool",),
     "audit_checkpoint_hours": ("int", 1, 168),
     "wizard_done": ("bool",),
+    "ticker": ("bool",),
     "page_url": ("url",),
     "ha_url": ("url",),
     "router_ip": ("ip",),

@@ -12,6 +12,7 @@ from .incidents import apply_dismissals, apply_maintenance
 from .rootcause import correlate, update_incidents
 from .integrations import process_alerts
 from .settings import check_on, prune_history
+from .metrics import record as record_metrics
 
 
 def run_checks():
@@ -141,6 +142,10 @@ def run_checks():
             prune_history()
         except Exception as e:
             print("history cleanup failed:", e, flush=True)
+    try:
+        record_metrics(results, pve if pve_ok else None)      # numbers for the Overview dashboard (1.2.0)
+    except Exception as e:
+        print("dashboard numbers:", e, flush=True)
     with LOCK:
         STATE.update(findings=results, ran_at=time.time(), duration=time.time() - start, running=False)
 

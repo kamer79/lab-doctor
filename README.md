@@ -208,7 +208,11 @@ Any earlier release can be restored from its tag.
 - [x] 0.9.25 · Fixes from the first container install: internet check works where ping isn't allowed, NAS check accepts NFS and backup server, wizard skips NAS that don't answer; prerequisites and field-by-field container steps in the docs
 - [x] **1.0.0 · First public release (MIT)**: tested end to end on a fresh container (installer, setup wizard, first checks, an update from the page); privacy check of every published file; the repository starts with one clean commit
 - [x] 1.1.0 · "This machine" check of Lab Doctor's own Debian; plain-words Telegram "proofs" with a Check now link, one a week; apps found by name grouped under a node that goes down; the page installs as a phone app
-- [ ] Performance charts: CPU, memory, disk, network and load for each node and guest over the last hour, day, week or month, read from the history Proxmox already keeps (no extra database, same read-only token); a problem card links to the chart around the time it started
+- [x] 1.2.0 · "Day to day" tab: Lab Doctor's own uptime, internet speed, problems per day, backups and node CPU and memory; a ticker of lab facts and tips; a side menu on computers
+- [ ] Deeper charts: each guest, disk and network, week and month, from Proxmox's own history; a problem card marks the time it started on its chart
+- [ ] Visual map, step 1: a drawing of the lab Lab Doctor already knows (nodes, guests, storage, NAS) with live status colours; point at a block to see its address and details; save it as a picture
+- [ ] Visual map, step 2: an optional "Find devices on my network" scan, so you can name and add the other devices (Wi-Fi access points, printers, phones…)
+- [ ] Visual map, step 3: your own map: real cable links read from a managed switch or router where they allow it, plus your own layout, names and notes
 - [ ] `catalog.json` of known apps and `playbooks/` of known failures that the community can extend
 - [ ] Built-in AI: keeps rewriting problems in plain words; judged on real incidents before it is called ready. Diagnosis stays rule-based; AI explains, never invents a fix
 - [ ] Update guides: the setup wizard asks once how each app was installed (community script, Docker, Home Assistant add-on, other); the Updates tab then shows the matching steps with copy buttons. Guides ship inside each release (checked by the tests), never fetched live; your own notes still come first
