@@ -318,6 +318,8 @@ While it runs, the Overview shows a 🛠 banner with **End now**; problems it co
 
 ## 12. The Map tab (from 0.9.14)
 
+**The drawing (from 1.4.0).** The Map tab opens on a drawing of your lab: each node with its guests, and above them the shared storages and the NAS they come from. Every block has a colour and a mark: ✓ OK, ! needs a look, ✕ problem, ‖ maintenance, – stopped. Point at a block for its address; tap or click it for its details and to light up what it is tied to (tap it again or **Clear** to stop). **Save as picture (PNG)** or **Save as SVG** keeps a copy with the date and the legend. The drawing shows what Proxmox tells Lab Doctor, not the real network cables. Press **📋 List and changes** for the list below, where you correct links.
+
 The **Map** tab shows how the lab hangs together: each node with its guests, the services running in them, the storages their disks and folders sit on, the network bridge, and which shared storage depends on which NAS. It is rebuilt on every check, **reading Proxmox only**.
 
 Every link says where it comes from:

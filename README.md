@@ -94,7 +94,7 @@ Step by step from a blank mini PC, with troubleshooting: **[INSTALL.md](INSTALL.
 
 Alerts are debounced: a problem must last 2 checks, the all-clear needs 2 clean checks, and the same problem stays silent for 1 hour after clearing.
 
-**Web page:** status and countdown, overview tiles per area, "Needs attention" first, an Apps tab with a card per app (UP or DOWN, speed, version and live numbers), Updates table, History of problems and alerts, Tools (Generate prompt, alert tests, setup status). Works on a phone.
+**Web page:** status and countdown, overview tiles per area, "Needs attention" first, an Apps tab with a card per app (UP or DOWN, speed, version and live numbers), a Map tab that draws the lab with live colours, Updates table, History of problems and alerts, Tools (Generate prompt, alert tests, setup status). Works on a phone.
 
 ## Files
 
@@ -214,7 +214,7 @@ Any earlier release can be restored from its tag.
 - [x] 1.2.0 · "Day to day" tab: Lab Doctor's own uptime, internet speed, problems per day, backups and node CPU and memory; a ticker of lab facts and tips; a side menu on computers
 - [x] 1.2.1 · Small fixes: failed backups grouped by their storage, and named as caused by the NAS when it couldn't be reached; "in no backup job" is now one card per guest, so a guest left out on purpose can be dismissed alone; open the page by name (labdoctor.lan) with a matching certificate
 - [x] 1.3.0 · Apps tab: each app as a card sized to what it shows, with UP or DOWN, response time, version and live numbers (queue and missing items in the arr apps, indexers failing, download speed, free space on the shared storages) · 3D printer check (Klipper through Moonraker): printer problems, low filament, hot boards and updates waiting. All read-only
-- [ ] 1.4.0 · Visual map, step 1: a drawing of the lab Lab Doctor already knows (nodes, guests, storage, NAS) with live status colours; point at a block to see its address and details; save it as a picture
+- [x] 1.4.0 · Visual map, step 1: a drawing of the lab Lab Doctor already knows (nodes, guests, shared storage, NAS) with live status colours and marks; point at a block for its address, tap it for details and what it is tied to; save it as a picture (PNG or SVG)
 - [ ] 1.5.0 · Deeper charts: each guest, disk and network, week and month, from Proxmox's own history; a problem card marks the time it started on its chart
 - [ ] Before the next public post: a fresh install by someone new, new screenshots, README check
 - [ ] Visual map, step 2: an optional "Find devices on my network" scan, so you can name and add the other devices (Wi-Fi access points, printers, phones…) (to be decided after step 1)

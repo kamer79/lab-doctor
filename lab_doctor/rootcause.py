@@ -52,6 +52,27 @@ def subject(f):
     return None, False
 
 
+def map_health(results):
+    """1.4.0: the worst open problem for each map item, for the drawing on the Map tab.
+    {item id: {"level": crit|warn|maint, "problems": [titles]}}. Dismissed problems are left out; a problem
+    under maintenance shows as "maint" unless something there is also a real problem."""
+    rank = {"crit": 3, "warn": 2, "maint": 1}
+    out = {}
+    for f in results:
+        if f.get("level") not in PROBLEM or f.get("dismissed"):
+            continue
+        s, _ = subject(f)
+        if not s:
+            continue
+        level = "maint" if f.get("maint") else f["level"]
+        h = out.setdefault(s, {"level": level, "problems": []})
+        if rank[level] > rank[h["level"]]:
+            h["level"] = level
+        if len(h["problems"]) < 5:
+            h["problems"].append(f.get("title", ""))
+    return out
+
+
 def correlate(results, m=None):
     """Mark each problem caused by another one. Changes `results` in place; returns the top-level problems."""
     m = m or map_current()

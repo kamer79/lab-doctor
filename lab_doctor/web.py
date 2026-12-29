@@ -24,7 +24,7 @@ from .updater import UPDATE_STATE, install_update, latest_release, restart_self,
 from .metrics import dashboard
 from .settings import INT_BY_ID, INT_TESTS, apply_settings, save_config, settings_view, test_integration
 from .depmap import current as map_current
-from .rootcause import recent_incidents
+from .rootcause import map_health, recent_incidents
 from .runner import run_checks, scheduler
 from . import wizard
 
@@ -161,6 +161,9 @@ textarea{width:100%;min-height:300px;margin-top:10px;background:#010409;color:va
 .hint{color:var(--mute);font-size:13px;margin:4px 0 10px}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:9px 14px;border-radius:8px;display:none;z-index:9}
 .hide{display:none}
+.mapdraw{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg)}.mapdraw svg{display:block}
+#map-svg [data-id]:focus{outline:none}#map-svg [data-id]:focus>rect.b,#map-svg [data-id]:hover>rect.b{stroke:var(--brand);stroke-width:2}
+.mst{font-size:12px;font-weight:700;color:var(--ok)}.mst.warn{color:var(--warn)}.mst.crit{color:var(--crit)}.mst.maint{color:var(--info)}.mst.off{color:var(--mute)}
 #ticker{overflow:hidden;height:32px;display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--panel);margin:0 0 14px;font-size:13px;color:var(--mute)}
 .tk-track{display:inline-flex;white-space:nowrap;animation:tk 60s linear infinite;will-change:transform}.tk-still{padding:0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ticker:hover .tk-track,#ticker:focus-within .tk-track,#ticker.paused .tk-track{animation-play-state:paused}
@@ -322,7 +325,95 @@ function impact(id){const deps=dependentsOf(id),by=k=>deps.filter(d=>d.startsWit
   ...[['guest','Guests'],['svc','Services'],['storage','Storages'],['folder','Folders'],['bridge','Network bridges']].map(([k,t])=>by(k).length?el('div',{style:'margin-top:8px'},el('b',{},t+' ('+by(k).length+')'),el('div',{class:'chips'},...by(k).map(x=>el('span',{class:'chip'},x)))):null),
   el('p',{class:'hint',style:'margin-top:10px'},'Maintenance on a node also covers everything listed here that depends on that node.'),el('button',{onclick:closeModal},'Close'));
  document.body.append(el('div',{class:'modal',id:'modal',onclick:e=>{if(e.target.id==='modal')closeModal()}},p))}
-async function mapTab(){const box=$('tab-map');if(box.dataset.loaded)return;box.dataset.loaded='1';
+// ---- Map drawing (1.4.0): the lab Lab Doctor knows, as a picture. Colours are set on the shapes so a saved picture keeps them ----
+const MC={bg:'#0d1117',panel:'#161b22',panel2:'#1c232c',line:'#30363d',text:'#e6edf3',mute:'#8b949e',ok:'#3fb950',warn:'#d29922',crit:'#f85149',maint:'#58a6ff',off:'#6e7681'};
+const MMARK={ok:'✓',warn:'!',crit:'✕',maint:'‖',off:'–'},MWORD={ok:'OK',warn:'Needs a look',crit:'Problem',maint:'Maintenance',off:'Stopped'},MRANK={ok:0,off:0,maint:1,warn:2,crit:3};
+let MSEL=null,MRUN=null,MVIEW=(()=>{try{return localStorage.getItem('ld_map_view')||'draw'}catch(e){return 'draw'}})();
+function sv(tag,a={},...kids){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const[k,v]of Object.entries(a))if(v!=null)e.setAttribute(k,v);for(const k of kids)if(k!=null)e.append(k);return e}
+function fit(t,px,size){const n=Math.max(3,Math.floor(px/(size*0.58)));t=String(t||'');return t.length>n?t.slice(0,n-1)+'…':t}
+function mapHealth(id){return (MAPD.health||{})[id]}
+function svcsOf(id){return MAPD.links.filter(l=>l.to===id&&l.from.startsWith('svc:')).map(l=>l.from)}
+function mapLevel(id){const k=id.split(':')[0],h=mapHealth(id);let l=h?h.level:'ok';
+ if(k==='guest'){for(const s of svcsOf(id)){const x=mapHealth(s);if(x&&MRANK[x.level]>MRANK[l])l=x.level}
+  const g=MAPD.guests.find(x=>x.id===id);if(l==='ok'&&g&&g.status!=='running')l='off'}
+ if(k==='node'){const n=MAPD.nodes.find(x=>x.id===id);if(n&&n.status!=='online'&&MRANK[l]<3)l='crit'}
+ return l}
+function mapProblems(id){const out=[...((mapHealth(id)||{}).problems||[])];if(id.startsWith('guest:'))for(const s of svcsOf(id))out.push(...((mapHealth(s)||{}).problems||[]));return out}
+function dependsOnOf(start){const down={};for(const lk of MAPD.links)(down[lk.from]=down[lk.from]||[]).push(lk.to);
+ const seen=new Set(),todo=[start];while(todo.length){const x=todo.pop();for(const y of down[x]||[])if(!seen.has(y)){seen.add(y);todo.push(y)}}return [...seen]}
+function mapSelect(id){MSEL=MSEL===id?null:id;const svg=$('map-svg');if(!svg)return;
+ const rel=MSEL?new Set([MSEL,...dependentsOf(MSEL),...dependsOnOf(MSEL)]):null;
+ if(rel)for(const x of [...rel])if(x.startsWith('guest:'))for(const y of dependsOnOf(x))if(y.startsWith('node:'))rel.add(y);
+ for(const g of svg.querySelectorAll('[data-id]')){const on=!rel||rel.has(g.dataset.id);g.setAttribute('opacity',on?1:0.3);g.setAttribute('aria-pressed',g.dataset.id===MSEL?'true':'false')}
+ mapDetail()}
+function mapDetail(){const box=$('map-detail');if(!box)return;if(!MSEL){box.replaceChildren(el('p',{class:'hint',style:'margin:0'},'Tap or click a block to see its details and light up what it is tied to.'));return}
+ const id=MSEL,k=id.split(':')[0],l=mapLevel(id),D=MAPD,rows=[];const row=(a,b)=>{if(b!=null&&b!=='')rows.push(el('div',{class:'row',style:'border-top:0;padding:2px 0'},el('span',{class:'k',style:'min-width:110px'},a),el('span',{},String(b))))};
+ if(k==='guest'){const g=D.guests.find(x=>x.id===id)||{};row('Type',g.type==='lxc'?'Container (CT)':'Virtual machine (VM)');row('Runs on',g.node);row('Address',(g.ips||[]).join(', ')||'not known');row('State',g.status);
+  row('Services',svcsOf(id).map(s=>s.slice(4)).join(', '));row('Uses',[...new Set(D.links.filter(x=>x.from===id&&!x.to.startsWith('node:')).map(x=>mapLabel(x.to)))].join(', '))}
+ if(k==='node'){const n=D.nodes.find(x=>x.id===id)||{};row('State',n.status);row('Guests',D.guests.filter(g=>g.node===n.name).length);
+  row('Local storage',D.storages.filter(s=>!s.shared&&(s.nodes||[]).includes(n.name)).map(s=>s.name).join(', '))}
+ if(k==='storage'){const s=D.storages.find(x=>x.id===id)||{};row('Type',s.type);row('Server',s.server);row('Path',s.path||s.pool);row('Nodes',(s.nodes||[]).join(', '));
+  row('Used by',dependentsOf(id).filter(x=>x.startsWith('guest:')).length+' guests')}
+ if(k==='nas'){const n=D.nas.find(x=>x.id===id)||{};row('Address',n.ip);row('Storages on it',D.links.filter(x=>x.to===id&&x.from.startsWith('storage:')).map(x=>x.from.slice(8)).join(', '))}
+ const probs=mapProblems(id);
+ box.replaceChildren(...[el('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap'},el('b',{},mapLabel(id)),el('span',{class:'mst '+l},MMARK[l]+' '+MWORD[l])),...rows,
+  probs.length?el('div',{style:'margin-top:6px'},el('b',{},'Problems'),...probs.map(p=>el('div',{class:'row',style:'border-top:0;padding:2px 0'},el('span',{class:'dot '+(l==='maint'?'info':l)}),p)),el('p',{class:'hint',style:'margin:4px 0 0'},'The fix for each is under Overview → Needs attention.')):null,
+  el('div',{style:'display:flex;gap:8px;margin-top:8px;flex-wrap:wrap'},el('button',{class:'small',onclick:()=>impact(id)},'What depends on it?'),el('button',{class:'small',onclick:()=>mapSelect(id)},'Clear'))].filter(Boolean))}
+function drawMap(){const wrap=$('map-draw');if(!wrap||!MAPD)return;const D=MAPD,W=Math.max(300,Math.floor(wrap.clientWidth||1000)),P=16,G=14;
+ const cols=Math.max(1,Math.floor((W-2*P+G)/(214+G))),cw=Math.floor(Math.min(320,(W-2*P-(cols-1)*G)/cols));
+ const bg=sv('rect',{x:0,y:0,width:W,height:10,fill:MC.bg}),back=sv('g'),lines=sv('g',{fill:'none',stroke:MC.line,'stroke-width':2}),front=sv('g'),pos={};
+ const svg=sv('svg',{id:'map-svg',xmlns:'http://www.w3.org/2000/svg',role:'group','aria-label':'Drawing of your lab','font-family':'system-ui,-apple-system,Segoe UI,Roboto,sans-serif'},bg,back,lines,front);
+ const head=(t,yy)=>front.append(sv('text',{x:P,y:yy,fill:MC.mute,'font-size':12,'font-weight':700,'letter-spacing':'0.06em'},t.toUpperCase()));
+ const block=(id,x,y,w,h,name,sub,small)=>{const l=mapLevel(id),c=MC[l],ip=id.startsWith('guest:')?((D.guests.find(g=>g.id===id)||{}).ips||[]).join(', '):id.startsWith('nas:')?((D.nas.find(n=>n.id===id)||{}).ip||''):'';
+  const g=sv('g',{'data-id':id,tabindex:0,role:'button',cursor:'pointer','aria-label':name+', '+MWORD[l]+(ip?', '+ip:'')},
+   sv('title',{},name+' · '+MWORD[l]+(ip?'\n'+ip:'')+(mapProblems(id).length?'\n'+mapProblems(id).join('\n'):'')),
+   sv('rect',{class:'b',x,y,width:w,height:h,rx:small?6:8,fill:small?MC.panel2:MC.panel,stroke:l==='ok'?MC.line:c,'stroke-width':l==='ok'?1:1.5}),
+   sv('rect',{x,y:y+3,width:3,height:h-6,rx:1.5,fill:c}),
+   sv('circle',{cx:x+16,cy:y+(sub?15:h/2),r:8,fill:c}),
+   sv('text',{x:x+16,y:y+(sub?15:h/2)+4,'text-anchor':'middle','font-size':11,'font-weight':700,fill:l==='warn'?'#000':'#fff'},MMARK[l]),
+   sv('text',{x:x+30,y:y+(sub?19:h/2+4.5),fill:MC.text,'font-size':small?12.5:13.5,'font-weight':small?500:700},fit(name,w-38,small?12.5:13.5)),
+   sub?sv('text',{x:x+30,y:y+34,fill:MC.mute,'font-size':11},fit(sub,w-38,11)):null);
+  g.addEventListener('click',()=>mapSelect(id));g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();mapSelect(id)}});
+  front.append(g);pos[id]={x,y,w,h}};
+ let y=P+12;const nas=D.nas,shared=D.storages.filter(s=>s.shared);
+ const grid=(items,draw)=>{items.forEach((it,i)=>{const c=i%cols,r=Math.floor(i/cols);draw(it,P+c*(cw+G),y+r*(48+G))});if(items.length)y+=Math.ceil(items.length/cols)*(48+G)};
+ if(nas.length||shared.length){head('Shared storage and NAS',y);y+=10;
+  grid(nas,(n,x,yy)=>block(n.id,x,yy,cw,48,'🗄️ '+n.name,n.ip||'NAS'));if(nas.length&&shared.length)y+=10;
+  grid(shared,(s,x,yy)=>{const n=dependentsOf(s.id).filter(z=>z.startsWith('guest:')).length;block(s.id,x,yy,cw,48,'💾 '+s.name,[s.type,'used by '+n+' guest'+(n===1?'':'s')].filter(Boolean).join(' · '))});
+  for(const lk of D.links)if(lk.from.startsWith('storage:')&&lk.to.startsWith('nas:')&&pos[lk.from]&&pos[lk.to]){const a=pos[lk.from],b=pos[lk.to],ax=a.x+a.w/2,ay=a.y,bx=b.x+b.w/2,by=b.y+b.h,m=(ay+by)/2;
+   lines.append(sv('path',{d:`M${ax},${ay} C${ax},${m} ${bx},${m} ${bx},${by}`,'stroke-dasharray':lk.how==='configured'?'5 4':null}))}
+  y+=14}
+ head('Nodes and their guests',y);y+=10;const colY=Array(cols).fill(y);
+ for(const n of D.nodes.slice().sort((a,b)=>a.name.localeCompare(b.name))){
+  const gs=D.guests.filter(g=>g.node===n.name).sort((a,b)=>a.vmid-b.vmid),local=D.storages.filter(s=>!s.shared&&(s.nodes||[]).includes(n.name)).map(s=>s.name),fold=(D.folders||[]).filter(f=>f.node===n.name).map(f=>f.path);
+  const rowH=g=>(svcsOf(g.id).length||(g.ips||[]).length)?40:28,foot=(local.length?18:0)+(fold.length?18:0);
+  const h=8+48+gs.reduce((a,g)=>a+rowH(g)+6,0)+(gs.length?0:22)+foot+8;
+  const c=colY.indexOf(Math.min(...colY)),x=P+c*(cw+G);let yy=colY[c];colY[c]+=h+G;
+  back.append(sv('rect',{x,y:yy,width:cw,height:h,rx:10,fill:MC.bg,stroke:MC.line}));
+  block(n.id,x+6,yy+6,cw-12,44,'🖥️ '+n.name,(n.status==='online'?'online':n.status||'unknown')+' · '+gs.length+' guest'+(gs.length===1?'':'s'));yy+=56;
+  if(!gs.length){back.append(sv('text',{x:x+14,y:yy+14,fill:MC.mute,'font-size':11},'No guests'));yy+=22}
+  for(const g of gs){const sub=svcsOf(g.id).map(s=>s.slice(4)).join(', ')||(g.ips||[]).join(', ');block(g.id,x+10,yy,cw-20,rowH(g),(g.type==='lxc'?'CT ':'VM ')+g.vmid+' '+g.name,sub,true);yy+=rowH(g)+6}
+  if(local.length){back.append(sv('text',{x:x+14,y:yy+12,fill:MC.mute,'font-size':11},fit('💾 Local: '+local.join(', '),cw-28,11)));yy+=18}
+  if(fold.length){back.append(sv('text',{x:x+14,y:yy+12,fill:MC.mute,'font-size':11},fit('📁 Mounted: '+fold.join(', '),cw-28,11)))}}
+ y=Math.max(...colY)+4;
+ const leg=sv('g',{});let lx=P;for(const k of ['ok','warn','crit','maint','off']){leg.append(sv('circle',{cx:lx+7,cy:y+7,r:7,fill:MC[k]}),sv('text',{x:lx+7,y:y+11,'text-anchor':'middle','font-size':10,'font-weight':700,fill:k==='warn'?'#000':'#fff'},MMARK[k]),sv('text',{x:lx+19,y:y+11,fill:MC.mute,'font-size':11},MWORD[k]));lx+=24+MWORD[k].length*6.4+14;if(lx>W-120&&k!=='off'){lx=P;y+=20}}
+ front.append(leg);y+=26;
+ front.append(sv('text',{x:P,y:y+8,fill:MC.mute,'font-size':11},fit('Lab Doctor · read from Proxmox '+new Date(D.at*1000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})+' · not the real cabling',W-2*P,11)));y+=22;
+ bg.setAttribute('height',y);svg.setAttribute('viewBox',`0 0 ${W} ${y}`);svg.setAttribute('width',W);svg.setAttribute('height',y);
+ wrap.replaceChildren(svg);const keep=MSEL;MSEL=null;if(keep&&pos[keep])mapSelect(keep);else mapDetail()}
+function mapSave(kind){const svg=$('map-svg');if(!svg)return;const c=svg.cloneNode(true);for(const g of c.querySelectorAll('[data-id]')){g.removeAttribute('opacity');g.removeAttribute('tabindex')}
+ const txt=new XMLSerializer().serializeToString(c),name='lab-map-'+new Date().toISOString().slice(0,10);
+ const get=(blob,ext)=>{const a=el('a',{href:URL.createObjectURL(blob),download:name+'.'+ext});document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)};
+ if(kind==='svg')return get(new Blob([txt],{type:'image/svg+xml'}),'svg');
+ const w=+svg.getAttribute('width'),h=+svg.getAttribute('height'),img=new Image();
+ img.onload=()=>{const cv=el('canvas',{width:w*2,height:h*2}),x=cv.getContext('2d');x.scale(2,2);x.drawImage(img,0,0);cv.toBlob(b=>b?get(b,'png'):toast('Could not make the picture'),'image/png')};
+ img.onerror=()=>toast('Could not make the picture; try "Save as SVG"');img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(txt)}
+function mapView(v){MVIEW=v;try{localStorage.setItem('ld_map_view',v)}catch(e){}
+ for(const b of document.querySelectorAll('#map-views button'))b.setAttribute('aria-pressed',b.dataset.v===v?'true':'false'),b.className=b.dataset.v===v?'on':'';
+ $('map-pic').classList.toggle('hide',v!=='draw');$('map-list').classList.toggle('hide',v!=='list');if(v==='draw')drawMap()}
+async function mapRefresh(){if(!$('map-draw')){$('tab-map').dataset.loaded='';return mapTab()}const[ok,d]=await api('/api/depmap');if(ok&&d.at){MAPD=d;if(MVIEW==='draw')drawMap()}}
+let MRS_T=0;window.addEventListener('resize',()=>{clearTimeout(MRS_T);MRS_T=setTimeout(()=>{if(MAPD&&TAB==='map'&&MVIEW==='draw')drawMap()},250)});
+async function mapTab(){const box=$('tab-map');if(box.dataset.loaded){if(MAPD&&R&&R.ran_at!==MRUN){MRUN=R.ran_at;mapRefresh()}return}box.dataset.loaded='1';MRUN=R&&R.ran_at;
  const[ok,d]=await api('/api/depmap');if(!ok){box.replaceChildren(el('div',{class:'empty'},'Map not available: '+(d.error||'error')));return}MAPD=d;
  if(!d.at){box.replaceChildren(el('div',{class:'empty'},'The map is built on the next check that reaches Proxmox. Press "Run checks now".'));return}
  const L=d.links,from=id=>L.filter(l=>l.from===id),to=id=>L.filter(l=>l.to===id);
@@ -368,7 +459,11 @@ async function mapTab(){const box=$('tab-map');if(box.dataset.loaded)return;box.
  const hid=(d.hidden||[]).map(h=>el('div',{class:'f'},el('span',{style:'flex:1'},mapLabel(h.from)+' → '+mapLabel(h.to)),
   el('button',{class:'small',onclick:()=>{const ch=mapChanges();ch.hide=ch.hide.filter(([a,b])=>!(a===h.from&&b===h.to));saveMap(ch,'Link restored')}},'Restore')));
  const missing=L.filter(l=>l.missing);
- box.replaceChildren(...[lead,
+ const views=el('div',{class:'filters',id:'map-views',role:'group','aria-label':'How to show the map'},el('button',{'data-v':'draw',onclick:()=>mapView('draw')},'🖼️ Drawing'),el('button',{'data-v':'list',onclick:()=>mapView('list')},'📋 List and changes'));
+ const pic=el('div',{id:'map-pic'},el('p',{class:'hint'},'Your lab as Lab Doctor knows it from Proxmox, with live colours. Point at a block for its address; tap or click it for details and to light up what it is tied to. Not the real cabling.'),
+  el('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px'},el('button',{class:'small',onclick:()=>mapSave('png')},'⬇️ Save as picture (PNG)'),el('button',{class:'small',onclick:()=>mapSave('svg')},'Save as SVG')),
+  el('div',{id:'map-draw',class:'mapdraw'}),el('div',{id:'map-detail',class:'panel',style:'margin-top:10px','aria-live':'polite'}));
+ box.replaceChildren(views,pic,el('div',{id:'map-list'},...[lead,
   d.errors&&d.errors.length?el('p',{class:'hint'},'⚠️ Some parts could not be read: '+d.errors.join('; ')):null,
   missing.length?el('p',{class:'hint'},'⚠️ '+missing.length+' of your links point at something Proxmox no longer shows (removed or renamed guest or storage).'):null,
   el('h2',{},'Nodes and their guests'),...nodeCards,
@@ -377,7 +472,7 @@ async function mapTab(){const box=$('tab-map');if(box.dataset.loaded)return;box.
   shared.length||nasRows.length?el('h2',{},'Shared storage and NAS'):null,shared.length||nasRows.length?el('div',{class:'panel'},...nasRows,...shared):null,
   el('h2',{},'Services'),d.services.length?el('table',{},el('tr',{},el('th',{},'Service'),el('th',{},'Runs in'),el('th',{},'')),...svcRows):el('div',{class:'empty'},'No services set up (Settings → Checks).'),
   add,hid.length?el('details',{class:'panel',style:'margin-top:12px'},el('summary',{},'Hidden links ('+hid.length+')'),...hid):null,
-  el('p',{class:'hint'},'Map read '+new Date(d.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'. Changes here are saved in Lab Doctor\'s settings and recorded in the audit log.')].filter(Boolean))}
+  el('p',{class:'hint'},'Map read '+new Date(d.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'. Changes here are saved in Lab Doctor\'s settings and recorded in the audit log.')].filter(Boolean)));mapView(MVIEW)}
 function every(sec){const h=sec/3600;return h>=24?(h===24?'day':h/24+' days'):(h===1?'hour':h+' hours')}
 function copyText(t){const done=()=>toast('Copied — paste it where you run the update');
  if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(t).then(done,()=>toast('Copy failed'));
@@ -1145,6 +1240,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/depmap":
             m = {k: v for k, v in map_current().items()}
             m["changes"] = CFG.get("depmap") or {"add": [], "hide": []}
+            m["health"] = map_health(STATE.get("findings") or [])
             self._send(200, json.dumps(m), "application/json")
         else:
             self._send(404, "Not found")

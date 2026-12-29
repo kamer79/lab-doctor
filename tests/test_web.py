@@ -74,7 +74,7 @@ class Server(unittest.TestCase):
         code, body = c.call("/api/depmap")[:2]
         self.assertEqual(code, 200)
         d = json.loads(body) if isinstance(body, (str, bytes)) else body
-        for k in ("nodes", "guests", "services", "links", "changes"):
+        for k in ("nodes", "guests", "services", "links", "changes", "health"):
             self.assertIn(k, d)
 
     def test_other_websites_are_refused(self):
