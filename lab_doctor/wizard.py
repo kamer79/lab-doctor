@@ -49,6 +49,9 @@ CATALOG = [
 ]
 
 
+HTTPS_APPS = {"Portainer"}      # their usual port speaks HTTPS only
+
+
 PVE_PORT = 8006
 
 
@@ -260,6 +263,8 @@ def discover():
             svc["tick"] = False
         if path:
             svc["path"] = path
+        if app in HTTPS_APPS:
+            svc["scheme"] = "https"
         services.append(svc)
     nas = {}
     for s in storage_defs:
@@ -299,7 +304,7 @@ def add_services(items, who):
         name = str(s.get("name", "")).strip()
         if name and name.lower() not in names:
             names.add(name.lower())
-            new.append({k: s[k] for k in ("name", "ip", "match", "port", "path") if s.get(k) not in (None, "")})
+            new.append({k: s[k] for k in ("name", "ip", "match", "port", "path", "scheme") if s.get(k) not in (None, "")})
     if not new:
         return []
     apply_settings({"services": current + new}, who)

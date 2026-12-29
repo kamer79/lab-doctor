@@ -145,13 +145,13 @@ def active_maint():
 
 
 def maint_covers(m, f):
+    if f["id"].startswith("cluster.cert."):
+        return False                     # a changed certificate is never "expected", whatever is under maintenance
     if m["kind"] == "all":
         return True
     if m["kind"] == "group":
         return category(f["id"]) == m["target"]
     node = m["target"]
-    if f["id"].startswith("cluster.cert."):
-        return False                     # a changed certificate is never "expected"
     if f["id"].startswith("cluster."):   # quorum and nodes-offline messages are expected while a node is worked on
         return True
     parts = f["id"].split(".")

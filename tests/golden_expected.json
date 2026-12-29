@@ -147,7 +147,7 @@
   "    Fix: Check n#'s power and network; guests on it are down.",
   "    Fix: Check which guests use the most memory; consider moving one to another node.",
   "    Fix: Proxmox \u2192 the storage \u2192 its content; remove old backups or images. Nothing is deleted automatically.",
-  "    Fix: Restart the container; if it fails again, check the share playbooks.",
+  "    Fix: Restart the container; if it fails again, check that its shared folders are mounted.",
   "    Fix: Start it from Proxmox (n# \u2192 # \u2192 Start) and check its log if it stops again.",
   "    Lab Doctor suspects: Backups, disk images or downloads filling it up.",
   "    Lab Doctor suspects: Crashed, or stopped by hand and not started again.",
@@ -252,7 +252,7 @@
   {
    "cause": "Service stuck or its container lost its folders.",
    "detail": "No response from #.#.#.#:#.",
-   "fix": "Restart the container; if it fails again, check the share playbooks.",
+   "fix": "Restart the container; if it fails again, check that its shared folders are mounted.",
    "fix_label": null,
    "id": "svc.Fixed",
    "level": "warn",
@@ -344,7 +344,7 @@
   {
    "cause": "Service stuck or its container lost its folders.",
    "detail": "No response from #.#.#.#:#.",
-   "fix": "Restart the container; if it fails again, check the share playbooks.",
+   "fix": "Restart the container; if it fails again, check that its shared folders are mounted.",
    "fix_label": null,
    "id": "svc.Fixed",
    "level": "warn",

@@ -245,7 +245,7 @@ ssh -t you@192.0.2.40 ~/labdoctor/set-secret.sh admin
 
 **9.2 Use it:** open the page → **⚙️ Settings** → type the password. You stay logged in for 8 hours on that browser.
 - **Integrations:** each card shows *Connected*, *Half set up*, *Not set* or *Test failed*. **Set up / Change** shows the steps in the right order and the boxes to paste keys into; **Save**, then **Test**; **Disconnect** deletes that integration's keys from the Lab Doctor machine.
-- **Checks, Alerts, Services, Lab addresses, History:** change the values and press that section's Save button. Wrong values are refused with a message; nothing is half-saved.
+- **Checks, Alerts, Services, Lab addresses, History:** change the values and press that section's Save button. For an app whose address starts with `https://` (Portainer on 9443, for example), tick **https** next to its port. Wrong values are refused with a message; nothing is half-saved.
 
 **9.3 Good to know**
 - Keys typed here are never shown again and never written to any log, only their names.

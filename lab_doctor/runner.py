@@ -1,11 +1,11 @@
 """One check run: calls every check, applies dismissals and maintenance, then alerts."""
 import time
 
-from .core import BIND_PROBLEM, CFG, FORCE_REFRESH, LEVELS, LOCK, RUNTIME, SECRETS, STATE, finding, load_secrets, log_event, scrub
+from .core import BIND_PROBLEM, CFG, FORCE_REFRESH, LEVELS, LOCK, RUNTIME, SECRETS, STATE, finding, load_secrets, log_event, replace_dict, scrub
 from .security import PIN_CHANGED, TLS_PROBLEM
 from .collectors import PVE, service_addresses
 from .depmap import refresh as refresh_map
-from .diagnostics import cached_versions, check_arr_health, check_backup_details, check_backups, check_cluster, check_guests, check_internet, check_nas, check_node_dns, check_node_pressure, check_node_reports, check_node_updates, check_nodes_disk, check_pihole, check_router_dns, check_services, check_storage, check_storage_usage, router_dns_unused
+from .diagnostics import cached_versions, check_arr_health, check_backup_details, check_backups, check_cluster, check_guests, check_internet, check_nas, check_node_dns, check_node_pressure, check_node_reports, check_node_updates, check_nodes_disk, check_pihole, check_router_dns, check_services, check_storage, check_storage_usage, router_dns_unused, settle_node_dns
 from .intelligence import ai_queue_problems
 from .remediation import FIX_REGISTRY
 from .incidents import apply_dismissals, apply_maintenance
@@ -23,8 +23,7 @@ def run_checks():
             return
         STATE["running"] = True
     start = time.time()
-    SECRETS.clear()
-    SECRETS.update(load_secrets())
+    replace_dict(SECRETS, load_secrets())
     results = []
     pve = PVE()
     pve_ok = True
@@ -67,6 +66,7 @@ def run_checks():
                 f.update(id="dns.router.unused", level="info",
                          title=f["title"] + " (nothing in the lab uses it)",
                          fix="No action needed while the nodes, DHCP and Pi-hole avoid the router for DNS.")
+    results = settle_node_dns(results)
     try:
         if check_on("services"):
             results += check_services(pve if pve_ok else None)
@@ -116,8 +116,7 @@ def run_checks():
                                cause="The node's certificate was renewed or replaced, or something on the network is pretending to be the node.",
                                fix="If you renewed or replaced the certificate: Settings → Integrations → Proxmox → Trust new certificate. If you didn't, check the network before trusting it."))
     registry = {f["id"]: f.pop("_action") for f in results if f.get("_action")}
-    FIX_REGISTRY.clear()
-    FIX_REGISTRY.update(registry)
+    replace_dict(FIX_REGISTRY, registry)
     results = [{k: scrub(v) for k, v in f.items()} for f in results]
     try:
         apply_dismissals(results)

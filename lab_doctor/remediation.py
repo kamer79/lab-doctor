@@ -6,7 +6,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .core import CFG, SECRETS, audit, log_event, scrub
+from .core import CFG, SECRETS, audit, log_event, page_url, scrub
 from .security import PVE_OPENER
 from .collectors import PVE
 from .rootcause import note_fix, record_verification, services_of, verify_fix
@@ -191,7 +191,7 @@ def new_approval(fid):
                        "label": fix_plan(fid)["label"], "ref": __import__("hashlib").sha256(code.encode()).hexdigest()[:8]}
     audit("fix.offered", title=f"Phone approval link sent: {fix_plan(fid)['label']}", finding=fid,
           valid_minutes=APPROVAL_MINUTES)
-    return f"{CFG.get('page_url', '').rstrip('/')}/approve/{code}"
+    return f"{page_url()}/approve/{code}"
 
 
 def list_approvals():

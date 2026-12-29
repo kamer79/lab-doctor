@@ -9,7 +9,7 @@ ask_hidden() {  # $1 = prompt; result in REPLY_HIDDEN
   stty -echo; read -r REPLY_HIDDEN; stty echo; echo
   # Guard against pasting twice: keep one copy if the text is the same thing repeated.
   len=${#REPLY_HIDDEN}; half=$((len / 2))
-  if [ $len -gt 0 ] && [ $((len % 2)) -eq 0 ]; then
+  if [ $len -ge 16 ] && [ $((len % 2)) -eq 0 ]; then
     a=$(printf %s "$REPLY_HIDDEN" | cut -c1-$half); b=$(printf %s "$REPLY_HIDDEN" | cut -c$((half + 1))-$len)
     [ "$a" = "$b" ] && REPLY_HIDDEN=$a && echo "(It looked pasted twice - kept one copy.)"
   fi

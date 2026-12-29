@@ -39,6 +39,13 @@ def load_secrets():
     return secrets
 
 
+def replace_dict(target, new):
+    """Give a shared dict new contents without ever leaving it empty: page requests read it at the same time."""
+    target.update(new)
+    for key in [k for k in list(target) if k not in new]:
+        target.pop(key, None)
+
+
 CFG = load_json("config.json", {})
 
 
@@ -52,10 +59,9 @@ def page_url():
     import socket
     ip = "127.0.0.1"
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("192.0.2.1", 9))            # picks the outgoing interface; sends nothing
-        ip = s.getsockname()[0]
-        s.close()
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))        # picks the outgoing interface; sends nothing
+            ip = s.getsockname()[0]
     except OSError:
         pass
     if CFG.get("https", True):
@@ -109,7 +115,9 @@ def scrub(text):
     text = str(text)
     snapshot = tuple(sorted(SECRETS.items()))
     if _MATCHER_CACHE["key"] != snapshot:  # secrets are reloaded while running
-        _MATCHER_CACHE["key"], _MATCHER_CACHE["matchers"] = snapshot, _secret_matchers()
+        # The matchers first: another thread must never see the new key with the old matchers.
+        _MATCHER_CACHE["matchers"] = _secret_matchers()
+        _MATCHER_CACHE["key"] = snapshot
     for pattern, alias in _MATCHER_CACHE["matchers"]:
         text = pattern.sub(alias, text)
     for pattern, repl in SCRUB_PATTERNS:

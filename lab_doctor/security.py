@@ -104,6 +104,30 @@ SESSIONS = {}           # token -> expiry
 LOGIN_FAILS = {}        # ip -> [timestamps]
 
 
+LOGIN_LOCK = threading.Lock()
+
+
+def login_attempt(ip, now, tries=5, window=600):
+    """Count a password attempt before it is checked, so many sent at once can't slip past the limit.
+    False when this device must wait. login_ok() forgets the attempts after the right password."""
+    with LOGIN_LOCK:
+        for other in [k for k, v in LOGIN_FAILS.items() if not v or now - v[-1] >= window]:
+            del LOGIN_FAILS[other]
+        fails = [t for t in LOGIN_FAILS.get(ip, []) if now - t < window]
+        if len(fails) >= tries:
+            return False
+        LOGIN_FAILS[ip] = fails + [now]
+        return True
+
+
+def login_ok(ip, token, now, expires):
+    with LOGIN_LOCK:
+        LOGIN_FAILS.pop(ip, None)
+        for old in [t for t, until in list(SESSIONS.items()) if until <= now]:
+            SESSIONS.pop(old, None)
+        SESSIONS[token] = expires
+
+
 SESSION_HOURS = 8   # default; Settings → session_hours
 
 

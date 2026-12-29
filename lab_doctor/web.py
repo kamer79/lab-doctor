@@ -1,5 +1,6 @@
 """The web page, its API and the program's start (main)."""
 import datetime
+import hmac
 import json
 import os
 import re
@@ -13,7 +14,7 @@ from http.server import BaseHTTPRequestHandler
 from http.server import ThreadingHTTPServer
 
 from .core import BASE, BIND_PROBLEM, CATEGORIES, CFG, FORCE_REFRESH, LOCK, RUNTIME, SECRETS, STATE, VERSION, audit, audit_months, category, load_secrets, month_link_problem, page_url, read_audit, recent_events, save_secret, scrub, verify_audit, vtuple
-from .security import LOGIN_FAILS, SESSIONS, SESSION_HOURS, TLS_PROBLEM, ca_pem, cert_info, check_password, ensure_page_cert, hash_password, page_tls_context, remove_secret, trust_pin
+from .security import SESSIONS, SESSION_HOURS, TLS_PROBLEM, ca_pem, cert_info, check_password, ensure_page_cert, hash_password, login_attempt, login_ok, page_tls_context, remove_secret, trust_pin
 from .diagnostics import ensure_report_token, installer_script, node_report_status, save_node_report
 from .intelligence import ai_cfg, ai_summary_for, ai_worker, build_prompt
 from .remediation import APPROVALS, APPROVE_PAGE, FIX_STATE, approval, fix_plan, fixes_ready, list_approvals, revoke_approvals, start_fix
@@ -216,7 +217,7 @@ textarea{width:100%;min-height:300px;margin-top:10px;background:#010409;color:va
 #maintbtn.on{border-color:var(--warn);color:var(--warn)}.lostbar{border-color:var(--crit);margin-bottom:12px}
 .affects summary{cursor:pointer;list-style:none}.affects .row{padding:2px 0 2px 14px}details.inc{margin:6px 0}
 footer .support{display:inline-flex;align-items:center;gap:12px;margin-top:14px;padding:10px 18px;border-radius:14px;background:linear-gradient(135deg,#0070E0,#003087);color:#fff;text-decoration:none;text-align:left}footer .support:hover{filter:brightness(1.12)}footer .support b{color:#fff}footer .support .sup-icon{font-size:22px}footer .support small{display:block;color:rgba(255,255,255,.75);font-size:11px;margin-top:2px;font-weight:400}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:14px;padding:2px 4px 2px 10px;font-size:13px;background:var(--panel2)}.chip .x{border:0;background:none;color:var(--muted);padding:0 4px;cursor:pointer;min-width:0}.chip .x:hover{color:var(--crit)}.how{font-size:11px;border-radius:8px;padding:0 6px;border:1px solid var(--line)}.how.discovered{color:#7cc4ff}.how.inferred{color:#f0c060}.how.configured{color:#8be28b}.grow{padding:8px 0;border-top:1px solid var(--line)}.gname{display:flex;align-items:center;gap:6px}.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}.dot.ok{background:var(--ok)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:14px;padding:2px 4px 2px 10px;font-size:13px;background:var(--panel2)}.chip .x{border:0;background:none;color:var(--mute);padding:0 4px;cursor:pointer;min-width:0}.chip .x:hover{color:var(--crit)}.how{font-size:11px;border-radius:8px;padding:0 6px;border:1px solid var(--line)}.how.discovered{color:#7cc4ff}.how.inferred{color:#f0c060}.how.configured{color:#8be28b}.grow{padding:8px 0;border-top:1px solid var(--line)}.gname{display:flex;align-items:center;gap:6px}.dot{width:8px;height:8px;border-radius:50%;background:var(--mute)}.dot.ok{background:var(--ok)}
 .note{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px;margin:2px 0 8px}.note .steps{white-space:pre-wrap;margin-bottom:6px}
 .cmd{display:flex;align-items:center;gap:8px;background:#0b0f14;border:1px solid var(--line);border-radius:6px;padding:4px 4px 4px 10px;margin:4px 0}.cmd code{flex:1;font-size:13px;white-space:pre-wrap;word-break:break-all}#meta{cursor:pointer}#meta:hover{text-decoration:underline}
 .fixbox{margin-top:8px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px}.fixbox ol{margin:4px 0;padding-left:20px}
@@ -618,7 +619,7 @@ async function intAct(i,action,btn){btn.disabled=true;if(action==='test')toast('
  if(d.settings)S=d.settings;toast(action==='test'?d.msg:ok?'Disconnected':'Failed');if(action==='remove')OPEN_INT=null;redrawInts();load()}
 function svcRow(s){return el('tr',{},el('td',{},el('input',{class:'s-name',value:s.name||'',style:'width:120px'})),
  el('td',{},el('input',{class:'s-ip',value:s.ip||'',placeholder:'IP address',style:'width:130px'}),el('div',{class:'hint',style:'margin:2px 0'},'or container name:'),el('input',{class:'s-match',value:s.match||'',placeholder:'e.g. sonarr',style:'width:130px'})),
- el('td',{},el('input',{class:'s-port',type:'number',value:String(s.port||''),style:'width:85px'})),
+ el('td',{},el('input',{class:'s-port',type:'number',value:String(s.port||''),style:'width:85px'}),el('label',{class:'hint',style:'display:block;margin:2px 0',title:'Tick it when the app\'s address starts with https://'},el('input',{class:'s-https',type:'checkbox',...(s.scheme==='https'?{checked:''}:{})}),' https')),
  el('td',{},el('input',{class:'s-path',value:s.path||'',placeholder:'optional, e.g. /health',style:'width:130px'})),
  el('td',{},el('button',{title:'Remove',onclick:e=>e.target.closest('tr').remove()},'✕')))}
 function nasRow(n){return el('div',{class:'f nasrow'},el('input',{class:'n-name',value:n.name||'',placeholder:'Name',style:'width:140px'}),el('input',{class:'n-ip',value:n.ip||'',placeholder:'IP address',style:'width:140px'}),
@@ -656,7 +657,7 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
  const services=panel('🧩 Services','Each service is checked for an answer. Give its IP address, or the container name to look for in Proxmox (the address is then found by itself).',
   el('div',{style:'overflow-x:auto'},el('table',{},el('thead',{},el('tr',{},el('th',{},'Name'),el('th',{},'Where'),el('th',{},'Port'),el('th',{},'Path'),el('th',{},''))),stb)),
   el('div',{style:'margin-top:8px;display:flex;gap:6px'},el('button',{onclick:()=>stb.append(svcRow({}))},'+ Add service'),
-   el('button',{class:'primary',onclick:e=>saveSettings({services:[...stb.querySelectorAll('tr')].map(tr=>({name:tr.querySelector('.s-name').value,ip:tr.querySelector('.s-ip').value,match:tr.querySelector('.s-match').value,port:+tr.querySelector('.s-port').value,path:tr.querySelector('.s-path').value}))},e.target)},'Save services')));
+   el('button',{class:'primary',onclick:e=>saveSettings({services:[...stb.querySelectorAll('tr')].map(tr=>({name:tr.querySelector('.s-name').value,ip:tr.querySelector('.s-ip').value,match:tr.querySelector('.s-match').value,port:+tr.querySelector('.s-port').value,path:tr.querySelector('.s-path').value,scheme:tr.querySelector('.s-https').checked?'https':'http'}))},e.target)},'Save services')));
  const nasBox=el('div',{},...S.nas.map(nasRow));
  const lab=panel('🏠 Lab addresses','',
   fld('Proxmox nodes',el('input',{id:'set-pve',value:(v.pve_hosts||[]).join(', '),style:'flex:1;min-width:220px'}),'comma-separated'),
@@ -873,7 +874,7 @@ function wizFound(){const W=WIZ,F=W.found;if(!F){wizFind();return [el('p',{class
    el('table',{},el('tr',{},el('th',{},''),el('th',{},'App'),el('th',{},'Guest'),el('th',{},'Address'),el('th',{},'Port')),...rows),
    el('button',{class:'primary',style:'margin-top:8px',onclick:async e=>{const box=$('wizbox'),pick=[];
     for(const t of box.querySelectorAll('.wz-tick'))if(t.checked){const i=+t.dataset.i,s=F.services[i],ip=box.querySelector('.wz-ip[data-i="'+i+'"]');
-     const item={name:s.name,port:+box.querySelector('.wz-port[data-i="'+i+'"]').value};if(s.path)item.path=s.path;
+     const item={name:s.name,port:+box.querySelector('.wz-port[data-i="'+i+'"]').value};if(s.path)item.path=s.path;if(s.scheme)item.scheme=s.scheme;
      if(s.match!==undefined)item.match=s.match;else{item.ip=ip?ip.value.trim():'';if(!item.ip)return toast(s.name+': type the VM\'s IP address, or untick it')}pick.push(item)}
     e.target.disabled=true;const[ok,d]=await api('/api/wizard/services',{services:pick});e.target.disabled=false;if(!ok)return toast('Not saved: '+(d.error||'error'));
     W.saved=3;S=null;toast(d.added.length?'Added: '+d.added.join(', '):'Nothing new to add');wizGo(4)}},'Add ticked apps')):
@@ -1133,6 +1134,14 @@ setInterval(()=>{if(R&&!R.running){R.now+=1;header()}},1000);load();
 
 
 class Handler(BaseHTTPRequestHandler):
+    def end_headers(self):
+        """Every answer: no guessing of file types, no showing the page inside another site, and no address
+        passed on to other sites (an approval link has its one-time code in the address)."""
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        super().end_headers()
+
     def _send(self, code, body, ctype="text/html; charset=utf-8"):
         data = body.encode()
         self.send_response(code)
@@ -1305,7 +1314,8 @@ class Handler(BaseHTTPRequestHandler):
             SECRETS.update(load_secrets())
             token = self.headers.get("X-Report-Token", "")
             length = int(self.headers.get("Content-Length") or 0)
-            if not token or token != SECRETS.get("NODE_REPORT_TOKEN"):
+            expected = SECRETS.get("NODE_REPORT_TOKEN", "")
+            if not token or not expected or not hmac.compare_digest(token.encode(), expected.encode()):
                 self._send(403, "bad token", "text/plain; charset=utf-8")
                 return
             if length <= 0 or length > 500_000:
@@ -1323,24 +1333,20 @@ class Handler(BaseHTTPRequestHandler):
                 return
             ip = self.client_address[0]
             now = time.time()
-            fails = [t for t in LOGIN_FAILS.get(ip, []) if now - t < 600]
-            LOGIN_FAILS[ip] = fails
-            if len(fails) >= 5:
-                self._json(429, {"error": "Too many wrong passwords. Wait 10 minutes."})
-                return
             SECRETS.update(load_secrets())
             if not SECRETS.get("ADMIN_PASS_HASH"):
                 self._json(400, {"error": "No admin password yet. Set one on the Lab Doctor machine: ./set-secret.sh admin"})
                 return
+            if not login_attempt(ip, now):
+                self._json(429, {"error": "Too many wrong passwords. Wait 10 minutes."})
+                return
             if not check_password(str(self._body().get("password", ""))):
-                fails.append(now)
                 audit("login.failed", title=f"Wrong Settings password from {ip}", by=ip)
                 time.sleep(1)
                 self._json(401, {"error": "Wrong password"})
                 return
             tok = __import__("secrets").token_urlsafe(32)
-            SESSIONS[tok] = now + CFG.get("session_hours", SESSION_HOURS) * 3600
-            LOGIN_FAILS.pop(ip, None)
+            login_ok(ip, tok, now, now + CFG.get("session_hours", SESSION_HOURS) * 3600)
             audit("login", title=f"Settings opened from {ip}", by=ip)
             self._json(200, {"ok": True}, [("Set-Cookie", f"ld_session={tok}; Path=/; HttpOnly; SameSite=Strict{self._secure()}; Max-Age={int(CFG.get('session_hours', SESSION_HOURS)) * 3600}")])
             return

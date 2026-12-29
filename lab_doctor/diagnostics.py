@@ -480,12 +480,30 @@ def check_node_dns(pve):
         dns = pve.get(f"/nodes/{n['node']}/dns")
         servers = [dns.get(k) for k in ("dns1", "dns2", "dns3") if dns.get(k)]
         if router in servers:
-            out.append(finding(f"dns.node.{n['node']}", "warn", f"{n['node']} uses the router for DNS",
-                               cause="The router has returned wrong addresses before (13 Dec 2026).",
-                               fix=f"Proxmox → {n['node']} → System → DNS: use 1.1.1.1 and 9.9.9.9."))
+            f = finding(f"dns.node.{n['node']}", "warn", f"{n['node']} uses the router for DNS",
+                        cause="The router is giving wrong addresses (see the router DNS problem), so this node can be sent to the wrong place.",
+                        fix=f"Proxmox → {n['node']} → System → DNS: use 1.1.1.1 and 9.9.9.9.")
+            f["_dns_servers"] = servers      # settle_node_dns decides once the router's own answers are known
+            out.append(f)
         elif len(servers) < 2:
             out.append(finding(f"dns.node.{n['node']}", "info", f"{n['node']} has only one DNS server ({', '.join(servers)})",
                                fix=f"Proxmox → {n['node']} → System → DNS: add 1.1.1.1 as a second server."))
+    return out
+
+
+def settle_node_dns(results):
+    """Using the router for DNS is normal. It is a problem only when the router gives wrong answers."""
+    bad = any(f["id"] == "dns.router.bad" for f in results)
+    out = []
+    for f in results:
+        servers = f.pop("_dns_servers", None)
+        if servers is not None and not bad:
+            if len(servers) > 1:
+                continue
+            node = f["id"].split(".", 2)[2]
+            f = finding(f["id"], "info", f"{node} has only one DNS server ({servers[0]}, the router)",
+                        fix=f"Proxmox → {node} → System → DNS: add 1.1.1.1 as a second server.")
+        out.append(f)
     return out
 
 
@@ -527,7 +545,7 @@ def check_internet():
             detail += f"; test download {kbps:.0f} KB/s ({when})"
             if kbps < CFG.get("speed_warn_kbps", 50):
                 out.append(finding("internet.slow", "warn", f"Downloads very slow ({kbps:.0f} KB/s)", detail,
-                                   "A dead WAN line still receiving part of the traffic (seen 13 Dec 2026).",
+                                   "The internet line is busy or slow, or (with several lines) a dead one still gets part of the traffic.",
                                    "Check the WAN status page on the router; on a multi-WAN router, disable the dead line or turn on its line detection."))
     if not out:
         out.append(finding("internet.ok", "ok", "Internet working", detail))
@@ -693,7 +711,12 @@ def check_services(pve):
             out.append(finding(f"svc.{svc['name']}", "warn", f"{svc['name']} not answering{where}",
                                f"No response from {ip}:{svc['port']}.",
                                "Service stuck or its container lost its folders.",
-                               "Restart the container; if it fails again, check the share playbooks."))
+                               "Restart the container; if it fails again, check that its shared folders are mounted."))
+        elif code >= 500:
+            out.append(finding(f"svc.{svc['name']}", "warn", f"{svc['name']} answers with an error (HTTP {code}){where}",
+                               f"{ip}:{svc['port']} is reachable, but the app reports a problem of its own.",
+                               "The app is still starting, or something it needs (its database, a shared folder, another app) isn't working.",
+                               "Wait a few minutes if it was just started. Otherwise check the app's own log, then restart it."))
         else:
             out.append(finding(f"svc.{svc['name']}", "ok", f"{svc['name']} answering{where}"))
     return out
@@ -1096,7 +1119,7 @@ def check_node_reports(pve):
                     f"mount.{node}.{target}", "crit", f"{node}: share {target} is stuck",
                     f"{where} → {status}. Containers using it: {ct_names}."
                     + (f"\nKernel: {kernel_bad[-1][-160:]}" if kernel_bad else ""),
-                    "Stale SMB connection after the NAS dropped (the 7 Dec 2026 failure)" if kernel_bad
+                    "Stale SMB connection after the NAS dropped" if kernel_bad
                     else "The NAS is unreachable or the mount is stale.",
                     f"1. Proxmox: stop {stop}.\n2. In {node}'s shell: umount -l {target} && mount {target}\n"
                     f"3. Start the containers again. Lab Doctor confirms within 2 minutes."))

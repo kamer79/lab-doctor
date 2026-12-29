@@ -9,6 +9,8 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
+import urllib.request
 
 from golden import Client, capture, free_port
 from support import HERE, ROOT, lab, write_site
@@ -67,6 +69,18 @@ class Server(unittest.TestCase):
             self.assertEqual(c.call(icon["src"])[0], 200, icon["src"])
         self.assertIn('rel="manifest"', c.call("/")[1])
         self.assertEqual(c.call("/?proof=2026-12.5.0123456789abcdef")[0], 200, "a proof's Check now link opens the page")
+
+    def test_browser_protections_on_every_answer(self):
+        """1.5.1: also on the approval page, whose address holds a one-time code."""
+        for path in ("/", "/approve/AAAAAAAAAAAAAAAAAAAAAA", "/api/session", "/api/report"):
+            try:
+                r = urllib.request.urlopen(self.base + path, timeout=10)
+            except urllib.error.HTTPError as e:
+                r = e
+            with r:
+                self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff", path)
+                self.assertEqual(r.headers["X-Frame-Options"], "DENY", path)
+                self.assertEqual(r.headers["Referrer-Policy"], "no-referrer", path)
 
     def test_map_after_login(self):
         c = Client(self.base)

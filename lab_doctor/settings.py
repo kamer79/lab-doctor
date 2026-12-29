@@ -7,7 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .core import _audit_file, audit, audit_months, BASE, CFG, DEFAULT_REPO, RUNTIME, scrub, SECRETS
+from .core import _audit_file, audit, audit_months, BASE, CFG, DEFAULT_REPO, replace_dict, RUNTIME, scrub, SECRETS
 from .security import CA_CERT, CA_FILE, PIN_CHANGED, PVE_OPENER, TLS_PROBLEM, cert_info, ensure_page_cert, load_pins, page_name_ok
 from .collectors import PVE, arr_get, service_addresses
 from .diagnostics import github_api, qbit_version
@@ -136,8 +136,7 @@ def save_config(new):
     with open(path + ".new", "w") as f:
         json.dump(new, f, indent=2, ensure_ascii=False)
     os.replace(path + ".new", path)
-    CFG.clear()
-    CFG.update(new)
+    replace_dict(CFG, dict(new))
 
 
 def _valid_ip(v):
@@ -215,6 +214,11 @@ def _clean_services(items):
             if not path.startswith("/") or " " in path:
                 raise ValueError(f"{name}: path must start with /")
             svc["path"] = path[:100]
+        scheme = str(s.get("scheme") or "http").strip().lower()
+        if scheme not in ("http", "https"):
+            raise ValueError(f"{name}: choose http or https")
+        if scheme == "https":
+            svc["scheme"] = "https"
         out.append(svc)
     names = [s["name"].lower() for s in out]
     if len(names) != len(set(names)):
