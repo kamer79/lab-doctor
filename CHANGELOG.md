@@ -296,3 +296,11 @@ Lab Doctor watches a Proxmox homelab from a small separate machine: cluster and 
 - **Save as picture (PNG)** or **SVG**, with the date and the legend inside, to keep with your notes or share.
 - Colours follow each check without reloading. It fits any screen: columns on a computer, one under the other on a phone. The list with your link changes is one tap away (**📋 List and changes**). Not the real cabling yet: that comes in a later step.
 - Tests: 7 new (the worst open problem per map item, dismissed problems left out, maintenance shown as such, the page parts, names written as text only, status never by colour alone, keyboard use)
+
+## 1.5.0 — 2026-12-29
+- **🔎 Look closer, on the Day to day tab:** choose a node, a guest or a storage, and a day, week or month. You get its CPU and memory, its network in and out, and for a guest its disk reads and writes; for a storage, how full it was. The numbers come from **Proxmox's own history** (the same as its Summary graphs), read with the read-only token, so they reach back a month from the first day.
+- **Problems marked on the chart:** a shaded part shows when a problem on it was open, starting with a dashed line, and the list under the charts says when each started and how long it lasted. A guest also shows its apps' problems, including ones caused by something else (for example the NAS).
+- **📈 See the chart** on a problem card now opens the chart of the node, guest or storage it is about. On the Map, a block's details have a **📈 Charts** button.
+- Like every chart: point at it or tap it for the exact values, and **Show the numbers** gives a plain table. The choice is remembered.
+- Fixed: the Apps tab could show the word "null" when there were only big cards or only small ones. A test now checks the whole page for this mistake.
+- Tests: 9 new (guest, node and storage history in the right units, gaps kept, read only with the read-only token, kept for 5 minutes, only items on the map, a refused history says what to do, problems marked, cards point at their chart, the page parts and "null" never shown)

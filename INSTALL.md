@@ -338,6 +338,14 @@ What you can change (Settings password needed; every change is in the audit log)
 
 **One problem, one card (from 0.9.16).** When something the map knows others depend on goes down (a node, a NAS, a storage, a stuck mount, a stopped container), the problems it causes are grouped under it: the card says **⤷ Affects N** and you get one alert, for example "MyNAS not reachable (6 affected)". **History → Incidents** shows each problem from detected to resolved. After a one-click fix, Lab Doctor checks again for a few minutes and only reports success when the services in that container answer again.
 
+## 12a. Look closer: deeper charts (from 1.5.0)
+
+At the bottom of **📈 Day to day**, **🔎 Look closer** shows one node, guest or storage over a **day, week or month**: CPU and memory, network in and out, disk reads and writes for a guest, and how full a storage was. The numbers come from Proxmox's own history, the same as its Summary graphs, so they are there from the first day.
+
+A shaded part means a problem on it was open then; the list under the charts says when each started and how long it lasted. **📈 See the chart** on a problem card, and **📈 Charts** in a Map block's details, open the right one.
+
+It uses the read-only token from section 7. If it says Proxmox didn't let the token read the history, check that the token has the **PVEAuditor** role on **/** with Propagate ticked (Datacenter → Permissions, as in section 7).
+
 ## 12b. The Apps tab and the 3D printer (from 1.3.0)
 
 The **Apps** tab shows each app as a card: UP or DOWN, how fast it answered, its version, and ⬆ when an update is out. Click a name to open the app. Sonarr, Radarr, Prowlarr and qBittorrent show live numbers when their keys or login are saved (section 7.4); without them they get a small card with UP or DOWN only. Shared storages show their free space.

@@ -24,6 +24,7 @@ from .updater import UPDATE_STATE, install_update, latest_release, restart_self,
 from .metrics import dashboard
 from .settings import INT_BY_ID, INT_TESTS, apply_settings, save_config, settings_view, test_integration
 from .depmap import current as map_current
+from .history import chart_item, read as read_history
 from .rootcause import map_health, recent_incidents
 from .runner import run_checks, scheduler
 from . import wizard
@@ -80,10 +81,15 @@ def report():
     data["maint_findings"] = in_maint
     data["maintenance"] = [dict(m, label=maint_label(m)) for m in load_maint() if m["until"] > time.time()]
     data["incidents"] = recent_incidents(30)
+    m = map_current()
     for f in findings:
         p = fix_plan(f["id"])
         if p:
             f["fix_label"] = p["label"]
+        if f["level"] in ("warn", "crit"):
+            item = chart_item(f, m)
+            if item:
+                f["chart"] = item           # 1.5.0: "See the chart" opens this item's history
     data.update(fixes_ready=fixes_ready(), fix_state={k: FIX_STATE.get(k) for k in ("busy", "fid", "steps", "ok", "result", "label")})
     data.update(findings=findings, version=VERSION, interval=CFG.get("interval_seconds", 300),
                 categories=[{"id": c, "name": n, "icon": i} for c, n, i in CATEGORIES],
@@ -264,7 +270,7 @@ function card(f){const c=el('div',{class:'card '+f.level},el('div',{class:'t'},f
  if(f.id==='ver.self'&&f.level==='update')c.append(el('div',{class:'l'},el('button',{class:'small primary',onclick:goUpdate},'⬆ Update Lab Doctor'),' '));
  if(f.link&&f.link.startsWith('https://'))c.append(el('div',{class:'l'},el('a',{href:f.link,target:'_blank',rel:'noopener'},'Release notes ↗')));const fb=fixBox(f);if(fb)c.append(fb);const ch=chartFor(f);if(['warn','crit','update'].includes(f.level))c.append(el('div',{class:'l',style:'text-align:right'},ch?el('button',{class:'small',style:'margin-right:8px',title:'Open the Day to day chart for this',onclick:()=>dashGo(ch)},'📈 See the chart'):null,el('button',{class:'small',title:'Hide this until it clears and comes back, or becomes critical',onclick:e=>dismissF(f,e.target)},'Dismiss')));return c}
 // 1.2.0: problems that have a chart on the Day to day tab
-function chartFor(f){if(f.level!=='warn'&&f.level!=='crit')return null;const id=f.id||'';return/^internet\./.test(id)?'#ch-speed':/^node\./.test(id)?'#ch-nodes':/^backup\./.test(id)?'#ch-bak':null}
+function chartFor(f){if(f.level!=='warn'&&f.level!=='crit')return null;const id=f.id||'';return/^internet\./.test(id)?'#ch-speed':/^backup\./.test(id)?'#ch-bak':f.chart?'closer:'+f.chart:/^node\./.test(id)?'#ch-nodes':null}
 function row(f){const t=el('div',{},el('div',{},f.title));const x=[f.detail,f.cause&&('Likely cause: '+f.cause),f.fix&&('Known fix: '+f.fix)].filter(Boolean).join('\n');
  if(x)t.append(el('div',{class:'x'},x));return el('div',{class:'row'},el('span',{class:'dot '+f.level}),t)}
 function problems(){return R.findings.filter(f=>(f.level==='crit'||f.level==='warn')&&!f.root)}
@@ -329,7 +335,6 @@ function impact(id){const deps=dependentsOf(id),by=k=>deps.filter(d=>d.startsWit
 const MC={bg:'#0d1117',panel:'#161b22',panel2:'#1c232c',line:'#30363d',text:'#e6edf3',mute:'#8b949e',ok:'#3fb950',warn:'#d29922',crit:'#f85149',maint:'#58a6ff',off:'#6e7681'};
 const MMARK={ok:'✓',warn:'!',crit:'✕',maint:'‖',off:'–'},MWORD={ok:'OK',warn:'Needs a look',crit:'Problem',maint:'Maintenance',off:'Stopped'},MRANK={ok:0,off:0,maint:1,warn:2,crit:3};
 let MSEL=null,MRUN=null,MVIEW=(()=>{try{return localStorage.getItem('ld_map_view')||'draw'}catch(e){return 'draw'}})();
-function sv(tag,a={},...kids){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const[k,v]of Object.entries(a))if(v!=null)e.setAttribute(k,v);for(const k of kids)if(k!=null)e.append(k);return e}
 function fit(t,px,size){const n=Math.max(3,Math.floor(px/(size*0.58)));t=String(t||'');return t.length>n?t.slice(0,n-1)+'…':t}
 function mapHealth(id){return (MAPD.health||{})[id]}
 function svcsOf(id){return MAPD.links.filter(l=>l.to===id&&l.from.startsWith('svc:')).map(l=>l.from)}
@@ -358,7 +363,7 @@ function mapDetail(){const box=$('map-detail');if(!box)return;if(!MSEL){box.repl
  const probs=mapProblems(id);
  box.replaceChildren(...[el('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap'},el('b',{},mapLabel(id)),el('span',{class:'mst '+l},MMARK[l]+' '+MWORD[l])),...rows,
   probs.length?el('div',{style:'margin-top:6px'},el('b',{},'Problems'),...probs.map(p=>el('div',{class:'row',style:'border-top:0;padding:2px 0'},el('span',{class:'dot '+(l==='maint'?'info':l)}),p)),el('p',{class:'hint',style:'margin:4px 0 0'},'The fix for each is under Overview → Needs attention.')):null,
-  el('div',{style:'display:flex;gap:8px;margin-top:8px;flex-wrap:wrap'},el('button',{class:'small',onclick:()=>impact(id)},'What depends on it?'),el('button',{class:'small',onclick:()=>mapSelect(id)},'Clear'))].filter(Boolean))}
+  el('div',{style:'display:flex;gap:8px;margin-top:8px;flex-wrap:wrap'},['node','guest','storage'].includes(k)?el('button',{class:'small',onclick:()=>closerGo(id)},'📈 Charts'):null,el('button',{class:'small',onclick:()=>impact(id)},'What depends on it?'),el('button',{class:'small',onclick:()=>mapSelect(id)},'Clear'))].filter(Boolean))}
 function drawMap(){const wrap=$('map-draw');if(!wrap||!MAPD)return;const D=MAPD,W=Math.max(300,Math.floor(wrap.clientWidth||1000)),P=16,G=14;
  const cols=Math.max(1,Math.floor((W-2*P+G)/(214+G))),cw=Math.floor(Math.min(320,(W-2*P-(cols-1)*G)/cols));
  const bg=sv('rect',{x:0,y:0,width:W,height:10,fill:MC.bg}),back=sv('g'),lines=sv('g',{fill:'none',stroke:MC.line,'stroke-width':2}),front=sv('g'),pos={};
@@ -927,6 +932,8 @@ function lineChart(o){const W=o.w,H=o.h||150,L=64,Rr=12,T=12,B=o.noX?6:22,pw=W-L
  const g=sv('svg',{viewBox:`0 0 ${W} ${H}`,width:W,height:H,class:'chart',role:'img','aria-label':o.label});
  for(const v of o.yticks)g.append(sv('line',{x1:L,x2:W-Rr,y1:y(v),y2:y(v),class:v?'grid':'base'}),sv('text',{x:L-6,y:y(v)+4,'text-anchor':'end',class:'ax'},o.yfmt(v)));
  if(!o.noX)for(const[t,l]of o.xticks)if(t>o.x0&&t<o.x1)g.append(sv('text',{x:x(t),y:H-6,'text-anchor':'middle',class:'ax'},l));
+ for(const m of o.marks||[]){const a=Math.max(o.x0,m.t),b=Math.min(o.x1,m.end||o.x1);if(b<o.x0||a>o.x1)continue;const c=m.level==='crit'?'#f85149':'#d29922';
+  g.append(sv('rect',{x:x(a),y:T,width:Math.max(2,x(b)-x(a)),height:ph,fill:c,'fill-opacity':0.13},sv('title',{},'Problem: '+m.title)));if(m.t>=o.x0)g.append(sv('line',{x1:x(a),x2:x(a),y1:T,y2:T+ph,stroke:c,'stroke-width':1.5,'stroke-dasharray':'4 3'}))}
  if(o.ref&&o.ref.v<o.ymax)g.append(sv('line',{x1:L,x2:W-Rr,y1:y(o.ref.v),y2:y(o.ref.v),class:'ref'}),sv('text',{x:W-Rr,y:y(o.ref.v)-5,'text-anchor':'end',class:'ax'},o.ref.label));
  for(const s of o.series){let d='',prev=null;for(const[t,v]of s.pts){if(v==null){prev=null;continue}d+=(prev==null||t-prev>o.gap?'M':'L')+x(t).toFixed(1)+' '+y(v).toFixed(1);prev=t}
   g.append(sv('path',{d,class:'ln',stroke:s.color}));const last=[...s.pts].reverse().find(p=>p[1]!=null);
@@ -1008,7 +1015,8 @@ function drawDash(){if(!D){DASH.replaceChildren(el('div',{class:'hint'},'Loading
    tableView(['Node','Time','CPU','Memory'],names.flatMap(n=>D.nodes[n].slice(-6).reverse().map(p=>[n,hm(p[0]),p[1]==null?'offline':p[1]+' %',p[2]==null?'—':p[2]+' %']))));cards.push(c)}
  const empty=!D.since?el('p',{class:'hint'},'The charts fill in as Lab Doctor runs. The first points appear within 10 minutes.'):null;
  if(two)cards[cards.length-1].classList.add('span2');
- DASH.replaceChildren(...[el('h2',{},'Your lab, day to day'),stats,empty].filter(Boolean),el('div',{class:'cgrid c'+cols},...cards))}
+ DASH.replaceChildren(...[el('h2',{},'Your lab, day to day'),stats,empty].filter(Boolean),el('div',{class:'cgrid c'+cols},...cards),CLOSER);
+ if(LC.item&&(!LC.data||Date.now()-LC.at>300000)&&!LC.busy)closerLoad();else closerDraw()}
 // ---- Apps tab (1.3.0): each app as a card sized to what it shows. Problems stay findings with their fix.
 function appCard(c){const off=c.up===null||c.state==='off'||c.state==='refused',down=c.up===false&&!off||c.kind==='printer'&&(c.state==='error'||c.state==='shutdown');
  const attn=!down&&!off&&(c.stats||[]).some(r=>r[2]==='warn');
@@ -1029,11 +1037,54 @@ function appsTab(){const box=$('tab-apps'),A=(R.apps&&R.apps.cards)||[];
  const rich=order(A.filter(c=>(c.stats||[]).length)),plain=order(A.filter(c=>!(c.stats||[]).length));
  const at=R.apps.at?'Checked '+new Date(R.apps.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+' · ':'';
  box.replaceChildren(el('p',{class:'hint',style:'margin:4px 0 0'},at+'A problem on a card also shows under Overview → Needs attention, with its fix.'),
-  rich.length?el('div',{class:'apps'},...rich.map(appCard)):null,plain.length?el('div',{class:'apps mini'},...plain.map(appCard)):null)}
+  rich.length?el('div',{class:'apps'},...rich.map(appCard)):'',plain.length?el('div',{class:'apps mini'},...plain.map(appCard)):'')}
+// ---- Look closer (1.5.0): one node, guest or storage over a day, week or month, from Proxmox's own history ----
+const CLOSER=el('div',{class:'ccard',id:'ch-closer',style:'margin-top:14px'});let LC={item:null,range:'day',data:null,busy:false,at:0};
+try{const v=JSON.parse(localStorage.getItem('ld_closer')||'{}');if(typeof v.item==='string')LC.item=v.item;if(['day','week','month'].includes(v.range))LC.range=v.range}catch(e){}
+function closerSave(){try{localStorage.setItem('ld_closer',JSON.stringify({item:LC.item,range:LC.range}))}catch(e){}}
+function fmtRate(b){return fmtSize(b)+'/s'}
+function monthTicks(x0,x1){const out=[],d=new Date(x0*1000);d.setHours(24,0,0,0);for(let t=d/1000;t<=x1;t+=86400){const dt=new Date(t*1000);if(dt.getDay()===1)out.push([t,dt.getDate()+' '+MO[dt.getMonth()]])}return out}
+async function closerLoad(){if(!MAPD||!MAPD.at){const[ok,m]=await api('/api/depmap');if(ok)MAPD=m}
+ if(!LC.item){closerDraw();return}LC.busy=true;closerDraw();const want=LC.item+'|'+LC.range;
+ const[ok,d]=await api('/api/history?item='+encodeURIComponent(LC.item)+'&range='+LC.range);if(want!==LC.item+'|'+LC.range)return;
+ LC.busy=false;LC.at=Date.now();LC.data=ok?d:{error:d.error||'Could not read the history.'};closerDraw()}
+function closerDraw(){const M=MAPD,W=Math.max(260,(CLOSER.clientWidth||DASH.clientWidth||600)-26),RN={day:'Day',week:'Week',month:'Month'};
+ const sel=el('select',{'aria-label':'What to look at',onchange:e=>{LC.item=e.target.value||null;LC.data=null;closerSave();closerLoad()}},el('option',{value:''},'Choose a node, guest or storage…'));
+ if(M&&M.at){const grp=(label,items)=>{if(!items.length)return;const g=el('optgroup',{label});for(const[v,t]of items)g.append(el('option',{value:v,selected:v===LC.item?'selected':null},t));sel.append(g)};
+  grp('Nodes',M.nodes.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(n=>['node:'+n.name,n.name]));
+  grp('Guests',M.guests.slice().sort((a,b)=>a.vmid-b.vmid).map(g=>['guest:'+g.vmid,(g.type==='lxc'?'CT ':'VM ')+g.vmid+' '+g.name]));
+  grp('Storage',M.storages.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(s=>['storage:'+s.name,s.name+(s.shared?' (shared)':'')]))}
+ const ranges=el('div',{class:'filters',role:'group','aria-label':'How far back',style:'margin:0'},...Object.keys(RN).map(r=>el('button',{class:LC.range===r?'on':'','aria-pressed':LC.range===r?'true':'false',onclick:()=>{LC.range=r;closerSave();closerLoad()}},RN[r])));
+ const head=[el('div',{class:'ct'},'🔎 Look closer'),el('div',{class:'cs'},'One node, guest or storage over a day, week or month, from Proxmox\'s own history. A shaded part means a problem was open then.'),
+  el('div',{style:'display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0'},sel,ranges)];
+ const d=LC.data;let body;
+ if(!LC.item)body=[el('p',{class:'hint'},'Choose something above to see its CPU, memory, network and disk.')];
+ else if(LC.busy&&!d)body=[el('p',{class:'hint'},'Reading the history from Proxmox…')];
+ else if(!d)body=[];
+ else if(d.error)body=[el('p',{class:'hint'},'⚠️ '+d.error)];
+ else if(!d.rows.length)body=[el('p',{class:'hint'},'Proxmox has no history for this yet.')];
+ else{const ix=k=>d.cols.indexOf(k),col=k=>d.rows.map(r=>[r[0],r[ix(k)]]),n=d.rows.length,gap=(n>2?(d.rows[n-1][0]-d.rows[0][0])/(n-1):1800)*2.5;
+  const xt=d.range==='day'?hourTicks(d.x0,d.x1):d.range==='week'?dayTicks(d.x0,d.x1):monthTicks(d.x0,d.x1),tf=t=>d.range==='day'?hm(t):dn(t)+' '+hm(t),mk=(d.marks||[]).filter(m=>m.t);
+  const chart=(title,series,pct,fmt)=>{const top=Math.max(1024,...series.flatMap(s=>s.pts.map(p=>p[1]||0))),u=Math.pow(1024,Math.floor(Math.log(top)/Math.log(1024))),mx=pct?100:niceMax(top/u,1)*u,f=pct?(v=>v+' %'):fmt;
+   return el('div',{class:'mini'},el('div',{class:'mt'},el('b',{},title)),series.length>1?legendOf(series.map(s=>[s.color,s.name,'line'])):null,
+    lineChart({w:W,h:130,x0:d.x0,x1:d.x1,ymax:mx,yticks:[0,mx/2,mx],yfmt:f,xticks:xt,gap,series,vfmt:f,tfmt:tf,label:d.name+': '+title,marks:mk}))};
+  const two=(a,b,ka,kb)=>[{name:a,color:C1,pts:col(ka)},{name:b,color:C2,pts:col(kb)}];
+  const charts=d.kind==='storage'?[chart('Space used',[{name:'Used',color:C1,pts:col('used_pct')}],true)]:
+   [chart('CPU and memory',two('CPU','Memory','cpu','mem'),true),chart('Network',two('In','Out','netin','netout'),false,fmtRate),
+    d.kind==='guest'?chart('Disk',two('Read','Write','diskread','diskwrite'),false,fmtRate):null].filter(Boolean);
+  const pc=v=>v==null?'—':v+' %',rt=v=>v==null?'—':fmtRate(v);
+  const table=d.kind==='storage'?tableView(['Time','Used','Used space','Size'],d.rows.slice().reverse().map(r=>[tf(r[0]),pc(r[1]),r[2]==null?'—':fmtSize(r[2]),r[3]==null?'—':fmtSize(r[3])])):
+   tableView(['Time','CPU','Memory','Network in','Network out',...(d.kind==='guest'?['Disk read','Disk write']:[])],d.rows.slice().reverse().map(r=>[tf(r[0]),pc(r[1]),pc(r[2]),rt(r[3]),rt(r[4]),...(d.kind==='guest'?[rt(r[5]),rt(r[6])]:[])]));
+  const marks=mk.length?el('div',{style:'margin-top:8px'},el('b',{},'Problems in this time'),...mk.map(m=>el('div',{class:'row',style:'border-top:0;padding:2px 0'},el('span',{class:'dot '+m.level}),
+    el('span',{class:'muted',style:'min-width:96px'},dn(m.t)+' '+hm(m.t)),el('span',{},m.title+' · '+(m.end?'lasted '+fmtDur(Math.max(60,Math.round(m.end-m.t))):'still open'))))):el('p',{class:'hint'},'No problems on it in this time.');
+  body=[d.via||LC.busy?el('div',{class:'muted',style:'font-size:13px'},[d.via?'Read on '+d.via:'',LC.busy?'updating…':''].filter(Boolean).join(' · ')):null,...charts,marks,table]}
+ CLOSER.replaceChildren(...head,...body.filter(Boolean))}
+function closerGo(item){LC.item=item;LC.range='day';LC.data=null;closerSave();if(TAB!=='day'){TAB='day';location.hash='day';render()}closerLoad();
+ setTimeout(()=>{CLOSER.scrollIntoView({behavior:'smooth',block:'start'});CLOSER.classList.add('flash');setTimeout(()=>CLOSER.classList.remove('flash'),1600)},150)}
 function dayTab(){const box=$('tab-day');if(DASH.parentNode!==box)box.replaceChildren(DASH);drawDash();dashLoad()}
 // On a phone a value box stays after a tap; a tap anywhere else closes it.
 document.addEventListener('pointerdown',ev=>{if(ev.target.closest&&ev.target.closest('.chart,.hrow'))return;document.querySelectorAll('.ctip').forEach(t=>t.style.display='none');document.querySelectorAll('.chart .cross').forEach(c=>c.setAttribute('visibility','hidden'))});
-function dashGo(target){if(target.startsWith('#')){if(TAB!=='day'){TAB='day';location.hash='day';render()}const e=document.querySelector(target);if(e){e.scrollIntoView({behavior:'smooth',block:'center'});e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1600)}}
+function dashGo(target){if(target.startsWith('closer:'))return closerGo(target.slice(7));if(target.startsWith('#')){if(TAB!=='day'){TAB='day';location.hash='day';render()}const e=document.querySelector(target);if(e){e.scrollIntoView({behavior:'smooth',block:'center'});e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1600)}}
  else{TAB=target;location.hash=target;render()}}
 // ---- Ticker: live facts about the lab plus tips. Problems never go here (they stay in "Needs attention"). ----
 const TIPS=[['💡','Tap a tile at the top to jump to its checks.',null],['💡','🛠 Maintenance silences alerts while you restart something.',null],
@@ -1191,6 +1242,10 @@ class Handler(BaseHTTPRequestHandler):
                        "application/json")
         elif self.path == "/api/dashboard":
             self._json(200, dashboard())
+        elif self.path.startswith("/api/history?"):
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            code, data = read_history((q.get("item") or [""])[0], (q.get("range") or ["day"])[0])
+            self._json(code, data)
         elif self.path == "/api/session":
             SECRETS.update(load_secrets())
             self._json(200, {"admin_set": bool(SECRETS.get("ADMIN_PASS_HASH")), "logged_in": bool(self._session()),

@@ -128,6 +128,7 @@ Standard library only, one install, one service. Each module only uses the ones 
 | `depmap` | The dependency map: service → guest → node → storage / NAS / network, from Proxmox plus your changes |
 | `apps` | The Apps tab: a card per app with its live numbers (arr apps, qBittorrent, shared storage) |
 | `printer` | The 3D printer check, read only through Moonraker |
+| `history` | Deeper charts: a node, guest or storage over a day, week or month, from Proxmox's own history |
 | `diagnostics` | The checks, version watch, node reports |
 | `wizard` | The first-run setup wizard (reads Proxmox only) |
 | `intelligence` | Built-in AI (optional) and the outside-AI prompt |
@@ -215,7 +216,7 @@ Any earlier release can be restored from its tag.
 - [x] 1.2.1 · Small fixes: failed backups grouped by their storage, and named as caused by the NAS when it couldn't be reached; "in no backup job" is now one card per guest, so a guest left out on purpose can be dismissed alone; open the page by name (labdoctor.lan) with a matching certificate
 - [x] 1.3.0 · Apps tab: each app as a card sized to what it shows, with UP or DOWN, response time, version and live numbers (queue and missing items in the arr apps, indexers failing, download speed, free space on the shared storages) · 3D printer check (Klipper through Moonraker): printer problems, low filament, hot boards and updates waiting. All read-only
 - [x] 1.4.0 · Visual map, step 1: a drawing of the lab Lab Doctor already knows (nodes, guests, shared storage, NAS) with live status colours and marks; point at a block for its address, tap it for details and what it is tied to; save it as a picture (PNG or SVG)
-- [ ] 1.5.0 · Deeper charts: each guest, disk and network, week and month, from Proxmox's own history; a problem card marks the time it started on its chart
+- [x] 1.5.0 · Deeper charts: each node, guest and storage over a day, week or month, from Proxmox's own history (CPU, memory, network, disk, space used); problems marked on the chart where they started; "See the chart" on a problem card opens it
 - [ ] Before the next public post: a fresh install by someone new, new screenshots, README check
 - [ ] Visual map, step 2: an optional "Find devices on my network" scan, so you can name and add the other devices (Wi-Fi access points, printers, phones…) (to be decided after step 1)
 - [ ] Visual map, step 3: your own map: real cable links read from a managed switch or router where they allow it, plus your own layout, names and notes (to be decided after step 1)
