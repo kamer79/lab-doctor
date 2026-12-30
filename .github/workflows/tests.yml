@@ -19,8 +19,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Lint (no undefined names, no unused imports)
-        run: pip install pyflakes && python -m pyflakes labdoctor.py lab_doctor tests
+      - name: Lint Python (rules that find real bugs, see ruff.toml)
+        run: pip install ruff==0.17.8 && ruff check labdoctor.py lab_doctor tests
+      - name: Lint shell scripts
+        run: |
+          command -v shellcheck || sudo apt-get install -y -q shellcheck
+          shellcheck install.sh set-secret.sh
+      - name: Check the page's JavaScript for syntax errors
+        run: |
+          python -I -c "import re, sys; sys.path.insert(0, '.'); from lab_doctor import web; open('page.js', 'w').write(';\n'.join(re.findall(r'<script>(.*?)</script>', web.PAGE, re.S)))"
+          node --check page.js
       - name: Start-up test
         run: python -I labdoctor.py --selftest
       - name: Automated tests

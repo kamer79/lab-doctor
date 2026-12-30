@@ -24,7 +24,8 @@ UPDATE_FILES = ["labdoctor.py", "set-secret.sh", "labdoctor.service", "README.md
 
 # Never replaced by an update or a roll back, whatever a release lists.
 KEEP_LOCAL = {"config.json", "secrets.env", "tls", "pve_pins.json", "pve-root-ca.pem", "events.log", "alerts.json", "dismissed.json", "maintenance.json", "audit",
-              "nodes", "backups", "ai", "ai_summaries.json", "update_pending.json", "incidents.json", "backup_logs.json", "metrics.jsonl"}
+              "nodes", "backups", "ai", "ai_summaries.json", "update_pending.json", "incidents.json", "backup_logs.json", "metrics.jsonl",
+              "installed_files.json"}
 
 
 def release_files(root):
@@ -42,6 +43,85 @@ def release_files(root):
 
 
 BACKUP_DIR = os.path.join(BASE, "backups")
+
+
+# 1.5.2: the program files this install holds, written after every install and roll back. The next update
+# removes only files on this list that the new release no longer ships: never anything else in the folder.
+INSTALLED_LIST = os.path.join(BASE, "installed_files.json")
+
+
+def _tree_files(root, items):
+    """Every file the given program items hold, as relative paths with "/" (bytecode caches left out)."""
+    out = set()
+    for item in items:
+        path = os.path.join(root, item)
+        if os.path.isfile(path) and not os.path.islink(path):
+            out.add(item)
+        elif os.path.isdir(path) and not os.path.islink(path):
+            for d, dirs, files in os.walk(path):
+                dirs[:] = [x for x in dirs if x != "__pycache__" and not os.path.islink(os.path.join(d, x))]
+                for f in files:
+                    out.add(os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/"))
+    return out
+
+
+def _installed_files():
+    """What the current install shipped. Installs made before 1.5.2 have no list: then only the Python
+    files inside lab_doctor/ count, since nothing else ever lives there."""
+    try:
+        with open(INSTALLED_LIST) as f:
+            files = json.load(f)["files"]
+        if isinstance(files, list):
+            return {str(x) for x in files}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {f for f in _tree_files(BASE, ["lab_doctor"]) if f.endswith(".py")}
+
+
+def _save_installed(files):
+    tmp = INSTALLED_LIST + ".new"
+    with open(tmp, "w") as f:
+        json.dump({"files": sorted(files)}, f, indent=0)
+    os.replace(tmp, INSTALLED_LIST)
+
+
+def _remove_old_files(old, new):
+    """Delete files the previous version shipped that the new one doesn't, then folders left holding
+    nothing but bytecode. Never touches user data, links, or anything outside the program items."""
+    import shutil
+    removed = []
+    for rel in sorted(set(old) - set(new)):
+        parts = rel.split("/")
+        if (parts[0] in KEEP_LOCAL or parts[0].startswith(".") or any(p in ("", ".", "..") for p in parts)
+                or not re.fullmatch(r"[A-Za-z0-9_./-]+", rel)):
+            continue
+        path = os.path.join(BASE, *parts)
+        if os.path.islink(path) or not os.path.isfile(path):
+            continue
+        os.remove(path)
+        removed.append(rel)
+    keep_dirs = {os.path.dirname(f) for f in new}
+    for rel in removed:
+        parent = os.path.dirname(rel)
+        while parent and parent not in keep_dirs and not any(k.startswith(parent + "/") for k in keep_dirs):
+            path = os.path.join(BASE, *parent.split("/"))
+            if os.path.islink(path) or not os.path.isdir(path) or set(os.listdir(path)) - {"__pycache__"}:
+                break
+            shutil.rmtree(path, ignore_errors=True)
+            parent = os.path.dirname(parent)
+    return removed
+
+
+def _clean_after(old, new, who, why):
+    """Cleanup must never break an install or a roll back: errors are only noted."""
+    try:
+        removed = _remove_old_files(old, new)
+        _save_installed(new)
+        if removed:
+            audit("update.cleanup", title=f"Removed {len(removed)} old program file(s) after {why}", by=who,
+                  files=removed[:50])
+    except Exception as e:
+        audit("update.cleanup_failed", title=f"Could not remove old program files after {why}", by=who, error=scrub(e))
 
 
 PENDING_FILE = os.path.join(BASE, "update_pending.json")
@@ -172,6 +252,7 @@ def install_update(target, who):
         UPDATE_STATE["step"] = "Saving a copy of the current version…"
         backup = _backup_current()
         UPDATE_STATE["step"] = "Installing…"
+        old_files = _installed_files()
         try:
             _copy_set(new, BASE)
         except Exception as e:   # never leave a mix of two versions: put the saved copy back
@@ -180,6 +261,7 @@ def install_update(target, who):
             audit("update.copy_failed", title=f"Installing {target} failed part-way - {VERSION} put back", by=who,
                   error=scrub(e), backup=backup)
             raise RuntimeError(f"installing failed part-way ({scrub(e)}); version {VERSION} was put back")
+        _clean_after(old_files, _tree_files(new, release_files(new)), who, f"the update to {target}")
         with open(PENDING_FILE, "w") as f:
             json.dump({"from": VERSION, "to": target, "backup": backup, "by": who, "at": time.time(), "starts": 0}, f)
         audit("update.installed", title=f"Lab Doctor {VERSION} → {target} installed, restarting", by=who,
@@ -199,7 +281,10 @@ def rollback(name, who, reason="clicked Roll back"):
     if not b:
         raise RuntimeError("that backup no longer exists")
     src = os.path.join(BACKUP_DIR, b["name"])
-    _copy_set(src, BASE, [i for i in os.listdir(src) if i not in KEEP_LOCAL])
+    old_files = _installed_files()
+    items = [i for i in os.listdir(src) if i not in KEEP_LOCAL]
+    _copy_set(src, BASE, items)
+    _clean_after(old_files, _tree_files(src, items), who, f"rolling back to {b['version']}")
     audit("update.rollback", title=f"Lab Doctor {VERSION} → {b['version']} (roll back)", by=who, reason=reason,
           backup=b["name"])
     log_event("UPDATE", {"level": "info", "title": f"Rolled back {VERSION} → {b['version']} ({reason})"})

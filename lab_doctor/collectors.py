@@ -168,6 +168,26 @@ def http_status(url, timeout=5):
         return None
 
 
+# What an https-only server answers (HTTP 400) to a plain-http request: Go apps (Portainer), nginx, Apache.
+HTTPS_ONLY_REPLIES = ("client sent an http request to an https server", "plain http request was sent to https port",
+                      "speaking plain http to an ssl-enabled server")
+
+
+def wants_https(url, timeout=5):
+    """True when a plain-http request got the reply of a server that only speaks https."""
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, method="GET"), timeout=timeout, context=LAN_CTX).close()
+        return False
+    except urllib.error.HTTPError as e:
+        try:
+            body = e.read(2048).decode("utf-8", "replace").lower()
+        finally:
+            e.close()
+        return e.code == 400 and any(t in body for t in HTTPS_ONLY_REPLIES)
+    except Exception:
+        return False
+
+
 def discover_services(pve):
     """Find IPs of running containers by name, using the Proxmox API."""
     found = {}

@@ -50,6 +50,7 @@ CATALOG = [
 
 
 HTTPS_APPS = {"Portainer"}      # their usual port speaks HTTPS only
+HTTPS_PORTS = {443, 8443, 9443}  # ports that almost always mean https
 
 
 PVE_PORT = 8006
@@ -213,13 +214,15 @@ def _guest_ips(pve, guests):
                     return
         except Exception:
             pass
-    threads = [threading.Thread(target=one, args=(g,), daemon=True) for g in guests
-               if g.get("type") == "lxc" and g.get("status") == "running"]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(10)
-    return out
+    from concurrent.futures import ThreadPoolExecutor, wait
+    running = [g for g in guests if g.get("type") == "lxc" and g.get("status") == "running"]
+    pool = ThreadPoolExecutor(max_workers=6)     # a big lab must not start one thread per container
+    try:
+        wait([pool.submit(one, g) for g in running], timeout=30)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    with lock:
+        return dict(out)
 
 
 def _known(name):
@@ -263,7 +266,7 @@ def discover():
             svc["tick"] = False
         if path:
             svc["path"] = path
-        if app in HTTPS_APPS:
+        if app in HTTPS_APPS or port in HTTPS_PORTS:
             svc["scheme"] = "https"
         services.append(svc)
     nas = {}

@@ -19,7 +19,7 @@ Thanks for helping. Lab Doctor is a small, careful tool: it watches a homelab an
 ```sh
 python3 -W error::ResourceWarning -m unittest discover -s tests
 ```
-About two minutes. They start a fake Proxmox, a fake app and a fake Home Assistant on `127.0.0.1` and never touch a real lab or network. GitHub runs them, plus `pyflakes` and `python3 -I labdoctor.py --selftest`, on every push and pull request.
+About two minutes. They start a fake Proxmox, a fake app and a fake Home Assistant on `127.0.0.1` and never touch a real lab or network. GitHub runs them, plus `ruff check` (rules in `ruff.toml`), `shellcheck`, a syntax check of the page's JavaScript and `python3 -I labdoctor.py --selftest`, on every push and pull request.
 
 `tests/golden_expected.json` records what a user can see. If your change is meant to alter it, record it again with `python3 tests/golden.py . tests/golden_expected.json` and explain the difference in the pull request.
 

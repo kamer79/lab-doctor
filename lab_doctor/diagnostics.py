@@ -12,7 +12,7 @@ import urllib.request
 from .core import BASE, CFG, DEFAULT_REPO, FORCE_REFRESH, SECRETS, SPEED_CACHE, VERSION, VERSION_CACHE, finding, page_url, save_secret, scrub, vtuple
 from .apps import SVC_MS, qbit_get, qbit_login
 from .backuplog import guest_history
-from .collectors import ARR_APIS, DNS_RCODES, arr_get, discover_services, dns_a, dns_query, get_json, http_status, ping, PING_STATE, service_addresses, tcp_open, tls_valid
+from .collectors import ARR_APIS, DNS_RCODES, arr_get, discover_services, dns_a, dns_query, get_json, http_status, ping, PING_STATE, service_addresses, tcp_open, tls_valid, wants_https
 
 
 def check_cluster(pve):
@@ -712,6 +712,11 @@ def check_services(pve):
                                f"No response from {ip}:{svc['port']}.",
                                "Service stuck or its container lost its folders.",
                                "Restart the container; if it fails again, check that its shared folders are mounted."))
+        elif code == 400 and svc.get("scheme", "http") == "http" and wants_https(url):
+            out.append(finding(f"svc.{svc['name']}", "warn", f"{svc['name']} only answers on https{where}",
+                               f"{ip}:{svc['port']} replied that it needs https, so Lab Doctor can't check it over plain http.",
+                               "The app uses https on this port.",
+                               "Settings → Services: tick https next to its port, then Save services."))
         elif code >= 500:
             out.append(finding(f"svc.{svc['name']}", "warn", f"{svc['name']} answers with an error (HTTP {code}){where}",
                                f"{ip}:{svc['port']} is reachable, but the app reports a problem of its own.",

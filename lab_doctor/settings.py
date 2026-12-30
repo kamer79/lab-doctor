@@ -383,7 +383,7 @@ def test_integration(iid):
             if perms is None:
                 return False, f"No Proxmox node answered ({scrub(last)})"
             privs = set()
-            for path, p in perms.items():
+            for p in perms.values():
                 privs |= {k for k, v in p.items() if v}
             if "VM.PowerMgmt" not in perms.get("/vms", {}):
                 return False, "Token works but has no VM.PowerMgmt on /vms - add the API Token Permission (step 3)"

@@ -1,0 +1,10 @@
+# Code checks run on every change (see .github/workflows/tests.yml): only rules that find real bugs.
+# Catching broad exceptions is deliberate here: a check that fails must never stop the others.
+target-version = "py311"
+
+[lint]
+select = ["F", "E9", "PLE", "B"]
+ignore = ["B904", "B905"]        # style: "raise ... from" and zip(strict=)
+
+[lint.per-file-ignores]
+"tests/*" = ["B017"]             # some tests accept any error on purpose (the point is what did NOT happen)

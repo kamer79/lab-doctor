@@ -9,8 +9,8 @@ ask_hidden() {  # $1 = prompt; result in REPLY_HIDDEN
   stty -echo; read -r REPLY_HIDDEN; stty echo; echo
   # Guard against pasting twice: keep one copy if the text is the same thing repeated.
   len=${#REPLY_HIDDEN}; half=$((len / 2))
-  if [ $len -ge 16 ] && [ $((len % 2)) -eq 0 ]; then
-    a=$(printf %s "$REPLY_HIDDEN" | cut -c1-$half); b=$(printf %s "$REPLY_HIDDEN" | cut -c$((half + 1))-$len)
+  if [ "$len" -ge 16 ] && [ $((len % 2)) -eq 0 ]; then
+    a=$(printf %s "$REPLY_HIDDEN" | cut -c1-$half); b=$(printf %s "$REPLY_HIDDEN" | cut -c$((half + 1))-"$len")
     [ "$a" = "$b" ] && REPLY_HIDDEN=$a && echo "(It looked pasted twice - kept one copy.)"
   fi
 }
@@ -32,7 +32,7 @@ case "$1" in
     ask_hidden "Paste the token Secret"; [ -z "$REPLY_HIDDEN" ] && { echo "Nothing saved."; exit 1; }
     save PVE_TOKEN_ID "$ID"; save PVE_TOKEN_SECRET "$REPLY_HIDDEN" ;;
   sonarr|radarr|prowlarr)
-    NAME=$(echo "$1" | tr a-z A-Z)
+    NAME=$(echo "$1" | tr '[:lower:]' '[:upper:]')
     ask_hidden "Paste the $1 API key"; [ -z "$REPLY_HIDDEN" ] && { echo "Nothing saved."; exit 1; }
     save "${NAME}_API_KEY" "$REPLY_HIDDEN" ;;
   printer)

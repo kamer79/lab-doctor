@@ -14,7 +14,7 @@
 # Other release:  LD_VERSION=x.y.z sh install.sh
 set -eu
 
-LD_VERSION="${LD_VERSION:-1.5.1}"
+LD_VERSION="${LD_VERSION:-1.5.2}"
 LD_REPO="${LD_REPO:-kamer79/lab-doctor}"
 LD_API="${LD_API:-https://api.github.com}"           # changed only by the automated tests
 
@@ -44,6 +44,7 @@ command -v ping >/dev/null 2>&1 || missing="$missing iputils-ping"
 if [ -n "$missing" ]; then
   if [ "$MODE" = system ] && command -v apt-get >/dev/null 2>&1; then
     say "Installing what Lab Doctor needs:$missing"
+    # shellcheck disable=SC2086  # $missing is a list of package names: it must split into words
     apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q $missing
   else
     fail "missing:$missing. As root, run: apt install$missing   then run this installer again."

@@ -255,6 +255,7 @@ let PROOF=(()=>{const m=/^(\d{4}-\d{2})\.(\d+)\.([0-9a-f]{16})$/.exec(new URLSea
 if(PROOF)TAB='audit';
 const RANK={crit:0,warn:1,update:2,info:3,ok:4};
 const $=id=>document.getElementById(id);
+const HTTPS_PORTS=[443,8443,9443];
 function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(v==null||v===false)continue;if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else e.setAttribute(k,v)}for(const c of kids.flat()){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(c))}return e}
 function worst(fs){return fs.reduce((w,f)=>RANK[f.level]<RANK[w]?f.level:w,'ok')}
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',3500)}
@@ -619,7 +620,7 @@ async function intAct(i,action,btn){btn.disabled=true;if(action==='test')toast('
  if(d.settings)S=d.settings;toast(action==='test'?d.msg:ok?'Disconnected':'Failed');if(action==='remove')OPEN_INT=null;redrawInts();load()}
 function svcRow(s){return el('tr',{},el('td',{},el('input',{class:'s-name',value:s.name||'',style:'width:120px'})),
  el('td',{},el('input',{class:'s-ip',value:s.ip||'',placeholder:'IP address',style:'width:130px'}),el('div',{class:'hint',style:'margin:2px 0'},'or container name:'),el('input',{class:'s-match',value:s.match||'',placeholder:'e.g. sonarr',style:'width:130px'})),
- el('td',{},el('input',{class:'s-port',type:'number',value:String(s.port||''),style:'width:85px'}),el('label',{class:'hint',style:'display:block;margin:2px 0',title:'Tick it when the app\'s address starts with https://'},el('input',{class:'s-https',type:'checkbox',...(s.scheme==='https'?{checked:''}:{})}),' https')),
+ el('td',{},el('input',{class:'s-port',type:'number',value:String(s.port||''),style:'width:85px',onchange:e=>{if(HTTPS_PORTS.includes(+e.target.value))e.target.closest('tr').querySelector('.s-https').checked=true}}),el('label',{class:'hint',style:'display:block;margin:2px 0',title:'Tick it when the app\'s address starts with https://'},el('input',{class:'s-https',type:'checkbox',...(s.scheme==='https'?{checked:''}:{})}),' https')),
  el('td',{},el('input',{class:'s-path',value:s.path||'',placeholder:'optional, e.g. /health',style:'width:130px'})),
  el('td',{},el('button',{title:'Remove',onclick:e=>e.target.closest('tr').remove()},'✕')))}
 function nasRow(n){return el('div',{class:'f nasrow'},el('input',{class:'n-name',value:n.name||'',placeholder:'Name',style:'width:140px'}),el('input',{class:'n-ip',value:n.ip||'',placeholder:'IP address',style:'width:140px'}),
@@ -874,7 +875,7 @@ function wizFound(){const W=WIZ,F=W.found;if(!F){wizFind();return [el('p',{class
    el('table',{},el('tr',{},el('th',{},''),el('th',{},'App'),el('th',{},'Guest'),el('th',{},'Address'),el('th',{},'Port')),...rows),
    el('button',{class:'primary',style:'margin-top:8px',onclick:async e=>{const box=$('wizbox'),pick=[];
     for(const t of box.querySelectorAll('.wz-tick'))if(t.checked){const i=+t.dataset.i,s=F.services[i],ip=box.querySelector('.wz-ip[data-i="'+i+'"]');
-     const item={name:s.name,port:+box.querySelector('.wz-port[data-i="'+i+'"]').value};if(s.path)item.path=s.path;if(s.scheme)item.scheme=s.scheme;
+     const item={name:s.name,port:+box.querySelector('.wz-port[data-i="'+i+'"]').value};if(s.path)item.path=s.path;const sch=HTTPS_PORTS.includes(item.port)?'https':(item.port===s.port?s.scheme:'');if(sch)item.scheme=sch;
      if(s.match!==undefined)item.match=s.match;else{item.ip=ip?ip.value.trim():'';if(!item.ip)return toast(s.name+': type the VM\'s IP address, or untick it')}pick.push(item)}
     e.target.disabled=true;const[ok,d]=await api('/api/wizard/services',{services:pick});e.target.disabled=false;if(!ok)return toast('Not saved: '+(d.error||'error'));
     W.saved=3;S=null;toast(d.added.length?'Added: '+d.added.join(', '):'Nothing new to add');wizGo(4)}},'Add ticked apps')):

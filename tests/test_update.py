@@ -69,7 +69,7 @@ class Update(unittest.TestCase):
                 shutil.rmtree(dst)
             src = os.path.join(self.saved, item)
             (shutil.copytree if os.path.isdir(src) else shutil.copy2)(src, dst)
-        for extra in ("backups", "update_pending.json", "new_module"):
+        for extra in ("backups", "update_pending.json", "new_module", "installed_files.json", "my_notes.txt"):
             p = os.path.join(self.folder, extra)
             shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else (os.path.exists(p) and os.remove(p))
         shutil.rmtree(self.saved)
@@ -180,6 +180,87 @@ class Update(unittest.TestCase):
         made = self.u._backup_current()
         kept = [b["name"] for b in self.u.list_backups()]
         self.assertEqual(kept, [made, "0.9.17-20261220-234428", "0.9.10-20261219-115701"])
+
+    # 1.5.2: an update removes program files the new release no longer ships, and nothing else.
+    def put(self, rel, text="X = 1\n", root=None):
+        path = os.path.join(root or self.folder, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(text)
+
+    def exists(self, rel):
+        return os.path.exists(os.path.join(self.folder, *rel.split("/")))
+
+    def now_running(self, version):
+        self.u.VERSION = version          # after the restart, the installed version is the one running
+
+    def with_files(self, *rels, listed=()):
+        def mutate(top):
+            for rel in rels:
+                self.put(rel, root=top)
+            if listed:
+                with open(os.path.join(top, "UPDATE_FILES"), "a") as fh:
+                    fh.write("".join(x + "\n" for x in listed))
+        return mutate
+
+    def test_update_removes_files_the_new_release_dropped(self):
+        self.serve(release(NEXT, self.with_files("lab_doctor/extra_tool.py", "new_module/x.py", listed=["new_module"])))
+        self.u.install_update(NEXT, "test")
+        self.now_running(NEXT)
+        self.assertTrue(self.exists("lab_doctor/extra_tool.py") and self.exists("new_module/x.py"))
+        self.put("my_notes.txt", "mine")                       # the user's own file, next to the program
+        self.serve(release(LATER))
+        self.u.install_update(LATER, "test")
+        self.assertEqual(self.u.UPDATE_STATE["error"], "")
+        self.assertEqual(self.version_on_disk(), LATER)
+        self.assertFalse(self.exists("lab_doctor/extra_tool.py"), "a module the new release dropped is removed")
+        self.assertFalse(self.exists("new_module"), "a folder the new release dropped is removed")
+        self.assertTrue(self.exists("my_notes.txt"), "files the program never shipped are left alone")
+        self.assertTrue(self.exists("config.json") and self.exists("secrets.env") and self.exists("lab_doctor/web.py"))
+
+    def test_files_a_user_put_in_a_dropped_folder_are_kept(self):
+        self.serve(release(NEXT, self.with_files("new_module/x.py", listed=["new_module"])))
+        self.u.install_update(NEXT, "test")
+        self.now_running(NEXT)
+        self.put("new_module/mine.txt", "mine")
+        self.serve(release(LATER))
+        self.u.install_update(LATER, "test")
+        self.assertFalse(self.exists("new_module/x.py"))
+        self.assertTrue(self.exists("new_module/mine.txt"), "the folder stays because it holds a file we never shipped")
+
+    def test_install_without_a_file_list_removes_only_old_python_modules(self):
+        # Installs made before 1.5.2 have no installed_files.json.
+        self.put("lab_doctor/gone_module.py")
+        self.put("lab_doctor/notes.txt", "mine")
+        self.serve(release(NEXT))
+        self.u.install_update(NEXT, "test")
+        self.assertFalse(self.exists("lab_doctor/gone_module.py"))
+        self.assertTrue(self.exists("lab_doctor/notes.txt"))
+        with open(os.path.join(self.folder, "installed_files.json")) as fh:
+            listed = json.load(fh)["files"]
+        self.assertIn("lab_doctor/web.py", listed)
+        self.assertNotIn("config.json", listed)
+
+    def test_folder_that_becomes_a_module_and_back(self):
+        # Python prefers a package folder over a same-name module, so a stale folder would hide new code.
+        self.serve(release(NEXT, self.with_files("lab_doctor/pkgx/__init__.py", "lab_doctor/pkgx/a.py")))
+        self.u.install_update(NEXT, "test")
+        self.now_running(NEXT)
+        os.makedirs(os.path.join(self.folder, "lab_doctor", "pkgx", "__pycache__"), exist_ok=True)
+        self.put("lab_doctor/pkgx/__pycache__/a.cpython-313.pyc", "")
+        self.serve(release(LATER, self.with_files("lab_doctor/pkgx.py")))
+        self.u.install_update(LATER, "test")
+        self.assertTrue(self.exists("lab_doctor/pkgx.py"))
+        self.assertFalse(self.exists("lab_doctor/pkgx"), "the old package folder (with only bytecode left) is gone")
+
+    def test_roll_back_removes_files_the_newer_version_added(self):
+        self.serve(release(NEXT, self.with_files("lab_doctor/extra_tool.py")))
+        self.u.install_update(NEXT, "test")
+        self.assertTrue(self.exists("lab_doctor/extra_tool.py"))
+        self.u.rollback(self.u.list_backups()[0]["name"], "test")
+        self.assertEqual(self.version_on_disk(), self.current)
+        self.assertFalse(self.exists("lab_doctor/extra_tool.py"))
+        self.assertTrue(self.exists("lab_doctor/web.py"))
 
     def test_start_up_guard_rolls_back_after_three_failed_starts(self):
         self.serve(release(NEXT))
