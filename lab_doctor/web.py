@@ -546,7 +546,9 @@ function tools(){const box=$('tab-tools');if(!box.dataset.built){box.dataset.bui
   :[el('div',{class:'hint'},'No node has reported yet.')]));
  $('setup').replaceChildren(...R.setup.map(x=>el('div',{class:'row',style:'border-top:0;padding:4px 0'},el('span',{class:'dot '+(x.ok?'ok':'warn')}),
   el('div',{},el('div',{},x.name+(x.detail?' — '+x.detail:'')),x.ok?null:el('div',{class:'x'},'Not set: '+x.hint)))))}
-async function genPrompt(){$('prompt').value=await(await fetch('/prompt')).text();toast('Prompt ready (scrubbed)')}
+async function genPrompt(){let r;try{r=await fetch('/prompt')}catch(e){return toast('Lab Doctor did not answer: try again')}
+ if(r.status===401){$('prompt').value='';toast('Log in first, then press Generate prompt again');TAB='settings';location.hash='settings';$('tab-settings').dataset.loaded='';render();return}
+ if(!r.ok)return toast('Could not make the prompt (error '+r.status+')');$('prompt').value=await r.text();toast('Prompt ready (scrubbed)')}
 function copyPrompt(){const t=$('prompt');if(!t.value)return toast('Generate it first');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>toast('Copied'),()=>{document.execCommand('copy');toast('Copied')})}
 async function test(p){toast('Sending…');toast(await(await fetch(p,{method:'POST'})).text())}
 async function runNow(){await fetch('/run',{method:'POST',headers:{'X-Lab-Doctor':'1'}});toast('Checks started');load()}

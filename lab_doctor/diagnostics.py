@@ -777,7 +777,8 @@ def qbit_latest():
 def installed_and_latest(name, addr):
     """Returns (installed, latest, link) or raises. latest None = app says it is current."""
     ip, port = addr
-    base = f"http://{ip}:{port}"
+    scheme = next((s.get("scheme") or "http" for s in CFG.get("services", []) if s.get("name") == name), "http")
+    base = f"{scheme}://{ip}:{port}"
     if name == "Jellyfin":
         cur = get_json(f"{base}/System/Info/Public")["Version"]
         return (cur, *gh_latest("jellyfin/jellyfin"))
@@ -794,6 +795,9 @@ def installed_and_latest(name, addr):
     if name == "Open WebUI":
         cur = get_json(f"{base}/api/version")["version"]
         return (cur, *gh_latest("open-webui/open-webui"))
+    if name == "Portainer":
+        cur = get_json(f"{base}/api/system/status")["Version"]     # answers without a login
+        return (cur, *gh_latest("portainer/portainer"))
     if name in ARR_APIS:
         if not SECRETS.get(ARR_APIS[name][0]):
             return None

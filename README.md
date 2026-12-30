@@ -79,7 +79,7 @@ Step by step from a blank mini PC, with troubleshooting: **[INSTALL.md](INSTALL.
 - **Cluster & nodes:** quorum, nodes online, root disks, guests set to start on boot but stopped, node DNS servers
 - **Storage & backups:** Proxmox storages (with partial-mount detection), last backup age and result, NAS shares over SMB
 - **Network:** packet loss and test download speed (catches a dead WAN line), router DNS and Pi-hole answers checked against Cloudflare plus a certificate check, Pi-hole ad blocking
-- **Services:** Sonarr, Radarr, Prowlarr, qBittorrent, Jellyfin, Plex, Seerr, Immich, Open WebUI (addresses found automatically), plus the Sonarr / Radarr / Prowlarr Health pages
+- **Services:** Sonarr, Radarr, Prowlarr, qBittorrent, Jellyfin, Plex, Seerr, Immich, Open WebUI, Portainer (addresses found automatically), plus the Sonarr / Radarr / Prowlarr Health pages
 - **3D printer (optional):** Klipper and Moonraker state, failed print, low filament (Spoolman), hot boards and updates waiting, read only
 
 **Version watch, every 6 hours:** installed vs latest version of each app, pending package updates on each Proxmox node, and Lab Doctor's own newest release.
@@ -219,6 +219,7 @@ Any earlier release can be restored from its tag.
 - [x] 1.5.0 · Deeper charts: each node, guest and storage over a day, week or month, from Proxmox's own history (CPU, memory, network, disk, space used); problems marked on the chart where they started; "See the chart" on a problem card opens it
 - [x] 1.5.1 · Fixes from an outside review: a node using the router for DNS is a problem only when the router gives wrong answers; an app that answers with a server error (HTTP 5xx) is no longer shown as fine; phone approval links work when the page address was left empty; apps on https can be set up; stricter login limit and browser protections; a changed Proxmox certificate is shown even during whole-lab maintenance
 - [x] 1.5.2 · Updates remove program files a new release no longer ships (never your own files or data), and so does a roll back; apps on https ports (443, 8443, 9443) are set to https by the wizard and in Settings, and an app that only answers on https says so plainly; the setup wizard asks Proxmox about a few containers at a time; more code checks on every change
+- [x] 1.5.3 · Portainer's version is watched like the other apps; Generate prompt asks you to log in instead of showing an error; GitHub checks moved to the current actions
 - [ ] Before the next public post: a fresh install by someone new, new screenshots, README check
 - [ ] 1.6.0 · Disk health, read-only: SMART status, SSD wear and ZFS pool state from Proxmox, after testing which of them a read-only token may read
 - [ ] 1.7.0 · Tidier code: the page moves out of `web.py` into its own files, and program files and your data can live in separate folders (needed for the platforms below)
