@@ -628,7 +628,7 @@ async function intAct(i,action,btn){btn.disabled=true;if(action==='test')toast('
 function svcRow(s){return el('tr',{},el('td',{},el('input',{class:'s-name',value:s.name||'',style:'width:120px'})),
  el('td',{},el('input',{class:'s-ip',value:s.ip||'',placeholder:'IP address',style:'width:130px'}),el('div',{class:'hint',style:'margin:2px 0'},'or container name:'),el('input',{class:'s-match',value:s.match||'',placeholder:'e.g. sonarr',style:'width:130px'})),
  el('td',{},el('input',{class:'s-port',type:'number',value:String(s.port||''),style:'width:85px',onchange:e=>{if(HTTPS_PORTS.includes(+e.target.value))e.target.closest('tr').querySelector('.s-https').checked=true}}),el('label',{class:'hint',style:'display:block;margin:2px 0',title:'Tick it when the app\'s address starts with https://'},el('input',{class:'s-https',type:'checkbox',...(s.scheme==='https'?{checked:''}:{})}),' https')),
- el('td',{},el('input',{class:'s-path',value:s.path||'',placeholder:'optional, e.g. /health',style:'width:130px'})),
+ el('td',{},el('input',{class:'s-path',value:s.path||'',placeholder:'check, e.g. /health',title:'Optional page Lab Doctor checks for an answer',style:'width:130px'}),el('div',{class:'hint',style:'margin:2px 0'},'page to open:'),el('input',{class:'s-open',value:s.open||'',placeholder:'optional, e.g. /web',title:'Where the app\'s name on the Apps tab takes you (empty: its home page)',style:'width:130px'})),
  el('td',{},el('button',{title:'Remove',onclick:e=>e.target.closest('tr').remove()},'✕')))}
 function nasRow(n){return el('div',{class:'f nasrow'},el('input',{class:'n-name',value:n.name||'',placeholder:'Name',style:'width:140px'}),el('input',{class:'n-ip',value:n.ip||'',placeholder:'IP address',style:'width:140px'}),
  el('input',{class:'n-fix',value:n.fix||'',placeholder:'What to do when it is down (optional)',style:'flex:1;min-width:200px'}),el('button',{onclick:e=>e.target.closest('.nasrow').remove()},'✕'))}
@@ -664,9 +664,9 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
   el('button',{class:'primary',onclick:e=>saveSettings({ai:{enabled:on('set-ai'),idle_unload_seconds:+val('set-aiu')}},e.target)},'Save AI')):null;
  const stb=el('tbody',{},...S.services.map(svcRow));
  const services=panel('🧩 Services','Each service is checked for an answer. Give its IP address, or the container name to look for in Proxmox (the address is then found by itself).',
-  el('div',{style:'overflow-x:auto'},el('table',{},el('thead',{},el('tr',{},el('th',{},'Name'),el('th',{},'Where'),el('th',{},'Port'),el('th',{},'Path'),el('th',{},''))),stb)),
+  el('div',{style:'overflow-x:auto'},el('table',{},el('thead',{},el('tr',{},el('th',{},'Name'),el('th',{},'Where'),el('th',{},'Port'),el('th',{},'Paths'),el('th',{},''))),stb)),
   el('div',{style:'margin-top:8px;display:flex;gap:6px'},el('button',{onclick:()=>stb.append(svcRow({}))},'+ Add service'),
-   el('button',{class:'primary',onclick:e=>saveSettings({services:[...stb.querySelectorAll('tr')].map(tr=>({name:tr.querySelector('.s-name').value,ip:tr.querySelector('.s-ip').value,match:tr.querySelector('.s-match').value,port:+tr.querySelector('.s-port').value,path:tr.querySelector('.s-path').value,scheme:tr.querySelector('.s-https').checked?'https':'http'}))},e.target)},'Save services')));
+   el('button',{class:'primary',onclick:e=>saveSettings({services:[...stb.querySelectorAll('tr')].map(tr=>({name:tr.querySelector('.s-name').value,ip:tr.querySelector('.s-ip').value,match:tr.querySelector('.s-match').value,port:+tr.querySelector('.s-port').value,path:tr.querySelector('.s-path').value,open:tr.querySelector('.s-open').value,scheme:tr.querySelector('.s-https').checked?'https':'http'}))},e.target)},'Save services')));
  const nasBox=el('div',{},...S.nas.map(nasRow));
  const lab=panel('🏠 Lab addresses','',
   fld('Proxmox nodes',el('input',{id:'set-pve',value:(v.pve_hosts||[]).join(', '),style:'flex:1;min-width:220px'}),'comma-separated'),
@@ -883,7 +883,7 @@ function wizFound(){const W=WIZ,F=W.found;if(!F){wizFind();return [el('p',{class
    el('table',{},el('tr',{},el('th',{},''),el('th',{},'App'),el('th',{},'Guest'),el('th',{},'Address'),el('th',{},'Port')),...rows),
    el('button',{class:'primary',style:'margin-top:8px',onclick:async e=>{const box=$('wizbox'),pick=[];
     for(const t of box.querySelectorAll('.wz-tick'))if(t.checked){const i=+t.dataset.i,s=F.services[i],ip=box.querySelector('.wz-ip[data-i="'+i+'"]');
-     const item={name:s.name,port:+box.querySelector('.wz-port[data-i="'+i+'"]').value};if(s.path)item.path=s.path;const sch=HTTPS_PORTS.includes(item.port)?'https':(item.port===s.port?s.scheme:'');if(sch)item.scheme=sch;
+     const item={name:s.name,port:+box.querySelector('.wz-port[data-i="'+i+'"]').value};if(s.path)item.path=s.path;if(s.open)item.open=s.open;const sch=HTTPS_PORTS.includes(item.port)?'https':(item.port===s.port?s.scheme:'');if(sch)item.scheme=sch;
      if(s.match!==undefined)item.match=s.match;else{item.ip=ip?ip.value.trim():'';if(!item.ip)return toast(s.name+': type the VM\'s IP address, or untick it')}pick.push(item)}
     e.target.disabled=true;const[ok,d]=await api('/api/wizard/services',{services:pick});e.target.disabled=false;if(!ok)return toast('Not saved: '+(d.error||'error'));
     W.saved=3;S=null;toast(d.added.length?'Added: '+d.added.join(', '):'Nothing new to add');wizGo(4)}},'Add ticked apps')):

@@ -102,6 +102,22 @@ def storage_card(pve):
     return {"name": "Shared storage", "kind": "storage", "up": True, "state": "", "stats": rows}
 
 
+# 1.6.1: the page an app's name opens is not its check path. These check paths are test pages, never the app.
+CHECK_ONLY_PATHS = {"/health", "/healthz", "/identity", "/ping", "/api/health", "/status"}
+OPEN_DEFAULTS = {"plex": "/web"}
+
+
+def open_path(svc):
+    """Where the app's name links to: its own "open" setting, else its check path if that is a real page
+    (Pi-hole's /admin/), else the app's usual start page."""
+    if svc.get("open"):
+        return svc["open"]
+    path = svc.get("path") or ""
+    if path and path.rstrip("/").lower() not in CHECK_ONLY_PATHS:
+        return path
+    return OPEN_DEFAULTS.get(str(svc.get("name", "")).lower(), "/")
+
+
 def build_cards(results, addrs, pve=None, printer_card=None):
     by_id = {f["id"]: f for f in results}
     vers = {f.get("app"): f for f in VERSION_CACHE.get("findings") or [] if f.get("app")}
@@ -123,7 +139,7 @@ def build_cards(results, addrs, pve=None, printer_card=None):
                 "stats": app_stats(name, addrs[name]) if up and name in addrs else []}
         ip_port = addrs.get(name)
         if ip_port:
-            card["link"] = f"{svc.get('scheme', 'http')}://{ip_port[0]}:{ip_port[1]}{svc.get('path', '/')}"
+            card["link"] = f"{svc.get('scheme', 'http')}://{ip_port[0]}:{ip_port[1]}{open_path(svc)}"
         cards.append(card)
     if printer_card:
         cards.append(printer_card)

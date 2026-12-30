@@ -211,11 +211,12 @@ def _clean_services(items):
             svc["match"] = match
         else:
             raise ValueError(f"{name}: give an IP address or a container name to look for")
-        path = str(s.get("path", "")).strip()
-        if path:
-            if not path.startswith("/") or " " in path:
-                raise ValueError(f"{name}: path must start with /")
-            svc["path"] = path[:100]
+        for key, label in (("path", "check path"), ("open", "page to open")):
+            value = str(s.get(key, "") or "").strip()
+            if value:
+                if not value.startswith("/") or " " in value:
+                    raise ValueError(f"{name}: the {label} must start with /")
+                svc[key] = value[:100]
         scheme = str(s.get("scheme") or "http").strip().lower()
         if scheme not in ("http", "https"):
             raise ValueError(f"{name}: choose http or https")

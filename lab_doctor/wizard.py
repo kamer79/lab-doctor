@@ -266,6 +266,8 @@ def discover():
             svc["tick"] = False
         if path:
             svc["path"] = path
+        if app == "Plex":
+            svc["open"] = "/web"            # its check path (/identity) is a test page
         if app in HTTPS_APPS or port in HTTPS_PORTS:
             svc["scheme"] = "https"
         services.append(svc)
@@ -307,7 +309,7 @@ def add_services(items, who):
         name = str(s.get("name", "")).strip()
         if name and name.lower() not in names:
             names.add(name.lower())
-            new.append({k: s[k] for k in ("name", "ip", "match", "port", "path", "scheme") if s.get(k) not in (None, "")})
+            new.append({k: s[k] for k in ("name", "ip", "match", "port", "path", "open", "scheme") if s.get(k) not in (None, "")})
     if not new:
         return []
     apply_settings({"services": current + new}, who)

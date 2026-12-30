@@ -223,6 +223,7 @@ Any earlier release can be restored from its tag.
 - [x] 1.5.3 · Portainer's version is watched like the other apps; Generate prompt asks you to log in instead of showing an error; GitHub checks moved to the current actions
 - [ ] Before the next public post: a fresh install by someone new, new screenshots, README check
 - [x] 1.6.0 · Disk health, read-only: SMART status, SSD wear, bad sectors, cable errors, temperature and ZFS pools from Proxmox with the read-only token; disks listed on the Map; Pi-hole in the version watch
+- [x] 1.6.1 · An app's name on the Apps tab opens the app, not the page Lab Doctor checks (Plex opens /web, Jellyfin its home page); an optional "page to open" per app in Settings
 - [ ] 1.7.0 · Tidier code: the page moves out of `web.py` into its own files, and program files and your data can live in separate folders (needed for the platforms below)
 - [ ] 1.8.0 · Map "Devices" view: a picture for each machine (you choose it), a side panel with its apps, guests and load, and only links Lab Doctor really knows
 - [ ] 2.0 · More platforms. Lab Doctor itself on a Debian machine or Proxmox container (best, as it sits outside what it watches), Docker, a Home Assistant add-on or Windows; Android, iOS and Windows as viewers of the page and its alerts
