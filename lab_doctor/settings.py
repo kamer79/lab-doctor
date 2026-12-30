@@ -18,6 +18,8 @@ from .incidents import MAINT_GROUPS
 from .integrations import send_alert, telegram_chat_id
 from .updater import restart_self
 from .printer import printer_cfg, read_printer
+from .links import ICONS, clean_links
+from .disks import ACCEPTABLE, CACHE as DISK_CACHE
 
 
 # The Settings tab changes only Lab Doctor's own setup (config.json and secrets.env).
@@ -25,7 +27,7 @@ from .printer import printer_cfg, read_printer
 # (set-secret.sh admin), and every change is written to the audit log (never secret values).
 CHECK_GROUPS = [
     ("proxmox", "Proxmox: cluster, nodes, guests, storage, backups, node DNS"),
-    ("resources", "Resources: node memory, swap, CPU load, disk wait, storage fullness"),
+    ("resources", "Resources: node memory, swap, CPU load, disk wait, storage fullness, container disks"),
     ("internet", "Internet: reachability and a small test download (hourly)"),
     ("router_dns", "Router DNS"),
     ("pihole", "Pi-hole"),
@@ -35,6 +37,7 @@ CHECK_GROUPS = [
     ("versions", "Version watch (apps, Lab Doctor and the machine it runs on)"),
     ("printer", "3D printer (Klipper through Moonraker)"),
     ("disks", "Disk health: SMART, SSD wear and ZFS pools on each node"),
+    ("links", "Links you marked Watch this (Settings → Links)"),
 ]
 
 
@@ -139,6 +142,45 @@ def save_config(new):
         json.dump(new, f, indent=2, ensure_ascii=False)
     os.replace(path + ".new", path)
     replace_dict(CFG, dict(new))
+
+
+def accept_disk(key, reason, who):
+    """1.8.0 "I know, it's needed": keep a disk whose health can't be read, with your reason. Its card goes away,
+    the reason shows on the Map, and Lab Doctor warns if it goes missing."""
+    from .core import LOCK, STATE
+    key = str(key or "")
+    disk = ACCEPTABLE.get(key)
+    if not disk:
+        raise ValueError("That card is out of date: press Run checks now, then try again")
+    reason = " ".join(str(reason or "").split())[:120]
+    if not reason:
+        raise ValueError("Say in a few words why it is needed (for example: boot stick, must stay plugged in)")
+    new = json.loads(json.dumps(CFG))
+    new.setdefault("known_disks", {})[key] = {"node": disk["node"], "model": disk["model"], "reason": reason,
+                                              "at": int(datetime.datetime.now().timestamp())}
+    save_config(new)
+    ACCEPTABLE.pop(key, None)
+    gone = lambda f: f.get("accept") == key                  # noqa: E731
+    DISK_CACHE["findings"] = [f for f in DISK_CACHE["findings"] if not gone(f)]
+    for item in DISK_CACHE["view"].get(disk["node"], []):
+        if item.get("key") == key:
+            item["known"] = reason
+    with LOCK:
+        STATE["findings"] = [f for f in STATE["findings"] if not gone(f)]
+    audit("disk.accepted", title=f"{disk['node']}: {disk['model']} kept on purpose", reason=scrub(reason), by=who)
+
+
+def forget_disk(key, who):
+    """Stop watching a disk you marked as needed (you removed it on purpose)."""
+    key = str(key or "")
+    known = CFG.get("known_disks") or {}
+    if key not in known:
+        raise ValueError("Not in the list any more")
+    new = json.loads(json.dumps(CFG))
+    k = new["known_disks"].pop(key)
+    save_config(new)
+    DISK_CACHE["at"] = 0                                       # read the disks again at the next check
+    audit("disk.forgotten", title=f"{k.get('node')}: {k.get('model')} no longer kept on purpose", by=who)
 
 
 def _valid_ip(v):
@@ -298,6 +340,8 @@ def apply_settings(changes, who):
             new["services"] = _clean_services(value)
         elif key == "nas":
             new["nas"] = _clean_nas(value)
+        elif key == "links":
+            new["links"] = clean_links(value)
         elif key == "update_notes":
             new["update_notes"] = _clean_update_notes(value)
         elif key == "depmap":
@@ -474,6 +518,9 @@ def settings_view():
         "checks": [{"id": g, "name": n, "on": check_on(g)} for g, n in CHECK_GROUPS],
         "services": CFG.get("services", []),
         "nas": CFG.get("nas", []),
+        "links": CFG.get("links", []),
+        "known_disks": [dict(k, key=key) for key, k in sorted((CFG.get("known_disks") or {}).items(), key=lambda x: x[1].get("at", 0))],
+        "link_icons": ICONS,
         "pihole_ip": CFG.get("pihole", {}).get("ip", ""),
         "printer": printer_cfg(),
         "ai": {"enabled": ai_cfg()["enabled"], "idle_unload_seconds": ai_cfg()["idle_unload_seconds"],

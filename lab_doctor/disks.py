@@ -6,6 +6,7 @@ when they grow (bad sectors, cable errors) are remembered in disk_state.json, ke
 serial number, which never leaves this machine.
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -17,6 +18,17 @@ from .core import CFG, finding, scrub, DATA_DIR
 STATE_FILE = os.path.join(DATA_DIR, "disk_state.json")
 STATE_LOCK = threading.Lock()
 CACHE = {"at": 0, "findings": [], "view": {}}
+
+# 1.8.0: disks whose health can't be read but that you keep on purpose ("I know, it's needed"), in CFG["known_disks"]
+# by a scrambled key made from the node and the disk's serial number. The serial itself is never saved or shown.
+ACCEPTABLE = {}        # key -> {"node", "dev", "model"} of the cards that can be accepted right now
+
+
+def disk_key(node, d):
+    """Same disk, same key, whatever its sdX name today. Without a serial number, the device name has to do."""
+    serial = str(d.get("serial") or "").strip()
+    basis = f"{node}|{serial}" if serial else f"{node}|dev:{os.path.basename(str(d.get('devpath') or ''))}"
+    return hashlib.sha256(basis.encode()).hexdigest()[:16]
 
 WEAR_WARN, WEAR_CRIT = 20, 10        # % of life left (Proxmox's "wearout")
 TEMP_WARN = {"hdd": 55, "ssd": 70, "nvme": 70}
@@ -133,7 +145,10 @@ def check_node_disks(pve, node, state, now):
         name = f"{dev} ({model}, {kind.upper() or 'disk'} {_gb(d.get('size'))})"
         fid = f"drive.{node}.{dev}"
         item = {"dev": dev, "model": model, "type": kind, "size": _gb(d.get("size")), "health": health,
-                "used": d.get("used") or ""}
+                "used": d.get("used") or "", "key": disk_key(node, d)}
+        known = (CFG.get("known_disks") or {}).get(item["key"])
+        if known:
+            item["known"] = known.get("reason", "")
         wear = d.get("wearout")
         if isinstance(wear, (int, float)) or str(wear).isdigit():
             item["life_left"] = int(wear)
@@ -151,11 +166,15 @@ def check_node_disks(pve, node, state, now):
         view.append(item)
 
         if health == "UNKNOWN":
-            if kind == "usb":
-                out.append(finding(f"{fid}.unknown", "info", f"{node}: the health of {name} can't be read",
-                                   "USB sticks and most USB disks don't report SMART health to Proxmox.",
-                                   "Cheap USB sticks wear out without warning.",
-                                   "If this stick holds something the node needs to start (such as its boot files), keep a copy or move it to a proper disk."))
+            if kind == "usb" and not known:
+                f = finding(f"{fid}.unknown", "info", f"{node}: the health of {name} can't be read",
+                            "USB sticks and most USB disks don't report SMART health to Proxmox, so Lab Doctor can't warn before it wears out.",
+                            "Cheap USB sticks wear out without warning.",
+                            "If the node needs this stick to start (its boot files, for example), keep a copy of what is on it. "
+                            "If you keep it on purpose, press \"I know, it's needed\" and say why: Lab Doctor then warns you if it ever goes missing.")
+                f["accept"] = item["key"]
+                ACCEPTABLE[item["key"]] = {"node": node, "dev": dev, "model": model}
+                out.append(f)
             continue
         if health not in HEALTHY:
             out.append(finding(f"{fid}.smart", "crit", f"{node}: disk {dev} reports a failing health check",
@@ -265,6 +284,7 @@ def check_node_disks(pve, node, state, now):
 def check_disks(pve):
     now = time.time()
     out, view = [], {}
+    ACCEPTABLE.clear()
     with STATE_LOCK:
         state = _load_state()
         checked = 0
@@ -279,6 +299,14 @@ def check_disks(pve):
                 continue
             out += f
             view[node] = v
+            seen = {x.get("key") for x in v}
+            for key, k in (CFG.get("known_disks") or {}).items():
+                if k.get("node") == node and key not in seen:
+                    out.append(finding(f"drive.{node}.missing.{key[:8]}", "warn", f"{node}: the {k.get('model', 'disk')} you marked as needed is missing",
+                                       f"You noted: {k.get('reason', '')}",
+                                       "It was unplugged, came loose or stopped working.",
+                                       "Plug it back in, or check it in another computer. If you removed it on purpose, "
+                                       "forget it under Settings → Checks → Disks you keep on purpose."))
             checked += sum(1 for x in v if x.get("type") != "zfs")
         try:
             _save_state(state)

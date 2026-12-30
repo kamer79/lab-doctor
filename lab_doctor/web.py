@@ -24,7 +24,7 @@ from .checkpoints import checkpoint_loop, compare as compare_checkpoint, enabled
 from .updater import UPDATE_STATE, install_update, latest_release, restart_self, rollback, update_startup_guard, update_view
 from .metrics import dashboard
 from .disks import disk_view
-from .settings import INT_BY_ID, INT_TESTS, apply_settings, save_config, settings_view, test_integration
+from .settings import INT_BY_ID, INT_TESTS, accept_disk, apply_settings, forget_disk, save_config, settings_view, test_integration
 from .depmap import current as map_current
 from .history import chart_item, read as read_history
 from .rootcause import map_health, recent_incidents
@@ -76,6 +76,7 @@ def report():
         findings = [dict(f, category=category(f["id"]), summary=ai_summary_for(f)) for f in STATE["findings"]]
         data = {k: STATE[k] for k in ("ran_at", "duration", "running")}
         data["apps"] = STATE.get("apps") or {"at": None, "cards": []}
+        data["links"] = STATE.get("links") or {"at": None, "groups": []}
     dismissed = [f for f in findings if f.get("dismissed")]
     in_maint = [f for f in findings if f.get("maint") and not f.get("dismissed")]
     findings = [f for f in findings if not f.get("dismissed") and not f.get("maint")]
@@ -477,6 +478,19 @@ class Handler(BaseHTTPRequestHandler):
                     STATE["findings"] = results
                 self._json(200, {"ok": True, "approvals": list_approvals()})
             except (ValueError, TypeError) as e:
+                self._json(400, {"error": str(e)})
+            return
+        if self.path in ("/api/disks/accept", "/api/disks/forget"):
+            if not self._authed():
+                return
+            b = self._body()
+            try:
+                if self.path == "/api/disks/accept":
+                    accept_disk(b.get("key"), b.get("reason"), self.client_address[0])
+                else:
+                    forget_disk(b.get("key"), self.client_address[0])
+                self._json(200, {"ok": True})
+            except ValueError as e:
                 self._json(400, {"error": str(e)})
             return
         if self.path in ("/api/dismiss", "/api/undismiss"):

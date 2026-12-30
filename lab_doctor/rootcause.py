@@ -49,6 +49,8 @@ def subject(f):
         return "svc:" + p[1], False
     if p[0] in ("drive", "zfs") and len(p) >= 3:   # 1.6.0 disk health: shown on its node
         return "node:" + p[1], False
+    if fid.startswith("guest.disk.") and p[-1].isdigit():   # 1.8.0: a container's own disk nearly full
+        return "guest:" + p[-1], False
     if p[0] == "node" and len(p) >= 3:            # node pressure: RAM, load, swap, IO wait
         return "node:" + p[1], False
     return None, False

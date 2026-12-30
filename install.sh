@@ -14,7 +14,7 @@
 # Other release:  LD_VERSION=x.y.z sh install.sh
 set -eu
 
-LD_VERSION="${LD_VERSION:-1.7.0}"
+LD_VERSION="${LD_VERSION:-1.8.0}"
 LD_REPO="${LD_REPO:-kamer79/lab-doctor}"
 LD_API="${LD_API:-https://api.github.com}"           # changed only by the automated tests
 

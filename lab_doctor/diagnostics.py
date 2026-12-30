@@ -54,6 +54,30 @@ def check_nodes_disk(pve):
     return out
 
 
+def check_guest_disks(pve):
+    """1.8.0: containers whose own disk is nearly full. Proxmox reports this for running containers only (VMs show 0)."""
+    out = []
+    warn = CFG.get("disk_warn_pct", 85)
+    for g in pve.get("/cluster/resources?type=vm"):
+        if g.get("type") != "lxc" or g.get("status") != "running" or g.get("template") or not g.get("maxdisk"):
+            continue
+        pct = 100 * g.get("disk", 0) / g["maxdisk"]
+        if pct < warn:
+            continue
+        vmid, name, node = g.get("vmid"), g.get("name", ""), g.get("node", "?")
+        free = max(0, g["maxdisk"] - g.get("disk", 0)) / 2**20
+        free_txt = f"{free / 1024:.1f} GB" if free >= 1024 else f"{free:.0f} MB"
+        out.append(finding(f"guest.disk.{vmid}", "crit" if pct >= 95 else "warn",
+                           f"CT {vmid} {name} disk {pct:.0f}% full ({free_txt} free)",
+                           f"Container {vmid} on {node} is using {pct:.0f}% of its own disk.",
+                           "Logs, caches or downloads grew inside the container. When it is full, the app inside stops working.",
+                           f"Give it more space in Proxmox: select CT {vmid} → Resources → Root Disk → Volume Action → Resize "
+                           "(take a backup first). Or clear old logs and caches inside it. Nothing is deleted automatically."))
+    if not out:
+        out.append(finding("guest.disk.ok", "ok", "Every running container has disk space left"))
+    return out
+
+
 def check_guests(pve):
     out = []
     online = {n["node"] for n in pve.get("/cluster/resources?type=node") if n.get("status") == "online"}

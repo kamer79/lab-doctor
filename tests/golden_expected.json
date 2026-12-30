@@ -172,7 +172,7 @@
   "Recent changes:",
   "Setup: Proxmox VE with # nodes (n#, n#), # VMs and containers.",
   "What I observe myself: <describe what you see here>",
-  "Working normally: All node root disks below the warning level; All Proxmox storages available; Newest backup ran # Dec #:#; WebApp answering (CT # on n#)",
+  "Working normally: All node root disks below the warning level; All Proxmox storages available; Newest backup ran # Dec #:#; Every running container has disk space left; WebApp answering (CT # on n#)",
   "instead of guessing. Prefer the Proxmox web interface where possible.",
   "step-by-step fix. I am not a command-line user: explain every command and where to run it"
  ],
@@ -199,6 +199,7 @@
   "incidents",
   "install_cmd",
   "interval",
+  "links",
   "maint_findings",
   "maintenance",
   "now",
@@ -300,6 +301,15 @@
    "detail": "",
    "fix": "",
    "fix_label": null,
+   "id": "guest.disk.ok",
+   "level": "ok",
+   "title": "Every running container has disk space left"
+  },
+  {
+   "cause": "",
+   "detail": "",
+   "fix": "",
+   "fix_label": null,
    "id": "svc.WebApp",
    "level": "ok",
    "title": "WebApp answering (CT # on n#)"
@@ -392,6 +402,15 @@
    "detail": "",
    "fix": "",
    "fix_label": null,
+   "id": "guest.disk.ok",
+   "level": "ok",
+   "title": "Every running container has disk space left"
+  },
+  {
+   "cause": "",
+   "detail": "",
+   "fix": "",
+   "fix_label": null,
    "id": "svc.WebApp",
    "level": "ok",
    "title": "WebApp answering (CT # on n#)"
@@ -411,6 +430,9 @@
   "checks",
   "defaults",
   "integrations",
+  "known_disks",
+  "link_icons",
+  "links",
   "maint_groups",
   "nas",
   "nodes",

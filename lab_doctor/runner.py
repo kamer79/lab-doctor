@@ -5,7 +5,7 @@ from .core import BIND_PROBLEM, CFG, FORCE_REFRESH, LEVELS, LOCK, RUNTIME, SECRE
 from .security import PIN_CHANGED, TLS_PROBLEM
 from .collectors import PVE, service_addresses
 from .depmap import refresh as refresh_map
-from .diagnostics import cached_versions, check_arr_health, check_backup_details, check_backups, check_cluster, check_guests, check_internet, check_nas, check_node_dns, check_node_pressure, check_node_reports, check_node_updates, check_nodes_disk, check_pihole, check_router_dns, check_services, check_storage, check_storage_usage, router_dns_unused, settle_node_dns
+from .diagnostics import cached_versions, check_arr_health, check_backup_details, check_backups, check_cluster, check_guest_disks, check_guests, check_internet, check_nas, check_node_dns, check_node_pressure, check_node_reports, check_node_updates, check_nodes_disk, check_pihole, check_router_dns, check_services, check_storage, check_storage_usage, router_dns_unused, settle_node_dns
 from .intelligence import ai_queue_problems
 from .remediation import FIX_REGISTRY
 from .incidents import apply_dismissals, apply_maintenance
@@ -16,6 +16,7 @@ from .metrics import record as record_metrics
 from .printer import check_printer
 from .apps import build_cards
 from .disks import cached_disks
+from .links import build_links, check_links
 
 
 def run_checks():
@@ -30,7 +31,7 @@ def run_checks():
     pve_ok = True
     pve_checks = [check_cluster, check_nodes_disk, check_guests, check_storage, check_backups, check_backup_details, check_node_dns]
     if check_on("resources"):
-        pve_checks += [check_node_pressure, check_storage_usage]
+        pve_checks += [check_node_pressure, check_storage_usage, check_guest_disks]
     if not check_on("proxmox"):
         pve_checks = []
         try:  # still used quietly to find services by container name
@@ -97,6 +98,11 @@ def run_checks():
             results += cached_disks(pve if pve_ok else None, force=FORCE_REFRESH.pop("disks", False))
     except Exception as e:
         results.append(finding("err.disks", "info", "Disk health not checked", scrub(e)))
+    try:
+        if check_on("links"):
+            results += check_links()
+    except Exception as e:
+        results.append(finding("err.links", "info", "Watched links not checked", scrub(e)))
     printer_card = None
     try:
         if check_on("printer"):
@@ -109,6 +115,11 @@ def run_checks():
         apps = build_cards(results, service_addresses(pve if pve_ok else None), pve if pve_ok else None, printer_card)
     except Exception as e:
         print("app cards:", e, flush=True)
+    links = None
+    try:
+        links = build_links(results, apps, pve if pve_ok else None)
+    except Exception as e:
+        print("links:", e, flush=True)
     if CFG.get("https", True) and TLS_PROBLEM:
         results.append(finding("doctor.https", "warn", "The page is not using HTTPS", TLS_PROBLEM.get("error", ""),
                                "Passwords and the login cookie travel unencrypted on your network until this is fixed.",
@@ -169,6 +180,8 @@ def run_checks():
         STATE.update(findings=results, ran_at=time.time(), duration=time.time() - start, running=False)
         if apps is not None:
             STATE["apps"] = apps
+        if links is not None:
+            STATE["links"] = links
 
 
 def scheduler():

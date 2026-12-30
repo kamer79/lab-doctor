@@ -49,7 +49,7 @@ def ld():
         folder = program_copy()
         sys.path.insert(0, folder)
         names = ["core", "security", "collectors", "backuplog", "depmap", "rootcause", "diagnostics", "intelligence", "remediation", "incidents",
-                 "integrations", "checkpoints", "updater", "settings", "runner", "wizard", "web", "metrics", "printer", "apps", "history", "disks"]
+                 "integrations", "checkpoints", "updater", "settings", "runner", "wizard", "web", "metrics", "printer", "apps", "history", "disks", "links"]
         mods = {n: importlib.import_module(f"lab_doctor.{n}") for n in names}
         assert mods["core"].BASE == folder, "tests must never run against a real install"
         assert mods["core"].DATA_DIR == folder, "tests must never write to a real data folder"
@@ -82,7 +82,7 @@ def reset(extra_config=None):
         m.core.CFG.update(json.load(f))
     m.core.SECRETS.clear()
     m.core.SECRETS.update(m.core.load_secrets())
-    m.core.STATE.update(findings=[], ran_at=None, running=False, apps={"at": None, "cards": []})
+    m.core.STATE.update(findings=[], ran_at=None, running=False, apps={"at": None, "cards": []}, links={"at": None, "groups": []})
     m.core.RUNTIME["one_shot"] = False
     m.security.PIN_CHANGED.clear()
     m.remediation.FIX_REGISTRY.clear()

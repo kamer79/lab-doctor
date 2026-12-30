@@ -23,15 +23,21 @@ function card(f){const c=el('div',{class:'card '+f.level},el('div',{class:'t'},f
 // 1.2.0: problems that have a chart on the Day to day tab
 function chartFor(f){if(f.level!=='warn'&&f.level!=='crit')return null;const id=f.id||'';return/^internet\./.test(id)?'#ch-speed':/^backup\./.test(id)?'#ch-bak':f.chart?'closer:'+f.chart:/^node\./.test(id)?'#ch-nodes':null}
 function row(f){const t=el('div',{},el('div',{},f.title));const x=[f.detail,f.cause&&('Likely cause: '+f.cause),f.fix&&('Known fix: '+f.fix)].filter(Boolean).join('\n');
- if(x)t.append(el('div',{class:'x'},x));return el('div',{class:'row'},el('span',{class:'dot '+f.level}),t)}
+ if(x)t.append(el('div',{class:'x'},x));if(f.accept)t.append(el('div',{style:'margin-top:6px'},el('button',{class:'small',title:'Keep it on purpose: the note goes away and Lab Doctor warns if it goes missing',onclick:e=>acceptDisk(f,e.target)},'✋ I know, it\'s needed')));
+ return el('div',{class:'row'},el('span',{class:'dot '+f.level}),t)}
+// 1.8.0: a disk whose health can't be read, kept on purpose with a reason (shown on the Map; a warning if it goes missing)
+async function acceptDisk(f,btn){const why=prompt('Why is it needed? A few words, shown on the Map under its node.\nFor example: boot stick, must stay plugged in');if(why==null)return;
+ if(!why.trim())return toast('Say in a few words why it is needed');btn.disabled=true;const[ok,d]=await api('/api/disks/accept',{key:f.accept,reason:why});
+ if(!ok){btn.disabled=false;if(d.error&&d.error.includes('log in')){TAB='settings';location.hash='settings';render();toast('Log in to Settings first, then come back')}else toast(d.error||'Failed');return}toast('Kept. Lab Doctor will warn if it goes missing');load()}
 function problems(){return R.findings.filter(f=>(f.level==='crit'||f.level==='warn')&&!f.root)}
 // 1.2.0: on a computer the tabs are cards in a side menu: icon, name and what is in it
-const TABINFO={overview:['🩺','What needs attention'],apps:['🧩','Your apps at a glance'],day:['📈','Charts of your lab'],updates:['⬆️','New versions'],map:['🗺️','What depends on what'],history:['🕘','Problems and events'],audit:['🔏','Everything Lab Doctor did'],tools:['🧰','AI prompt, test alerts'],settings:['⚙️','Change the setup']};
+const TABINFO={overview:['🩺','What needs attention'],apps:['🧩','Your apps at a glance'],links:['🔗','Every page of your lab'],day:['📈','Charts of your lab'],updates:['⬆️','New versions'],map:['🗺️','What depends on what'],history:['🕘','Problems and events'],audit:['🔏','Everything Lab Doctor did'],tools:['🧰','AI prompt, test alerts'],settings:['⚙️','Change the setup']};
 function setHH(){const h=document.querySelector('header');if(h)document.documentElement.style.setProperty('--hh',h.offsetHeight+'px')}
 window.addEventListener('resize',setHH);
 function tabs(){setHH();const p=problems(), u=R.findings.filter(f=>f.level==='update').length;
  const ad=((R.apps&&R.apps.cards)||[]).filter(c=>c.up===false).length;
- const defs=[['overview','Overview',p.length,worst(p)],['apps','Apps',ad,'warn'],['day','Day to day',0,''],['updates','Updates',u,'update'],['map','Map',0,''],['history','History',0,''],['audit','Audit',0,''],['tools','Tools',0,''],['settings','Settings',0,'']];
+ const ld=((R.links&&R.links.groups)||[]).flatMap(g=>g.tiles).filter(t=>t.watch&&t.state==='down').length;
+ const defs=[['overview','Overview',p.length,worst(p)],['apps','Apps',ad,'warn'],['links','Links',ld,'warn'],['day','Day to day',0,''],['updates','Updates',u,'update'],['map','Map',0,''],['history','History',0,''],['audit','Audit',0,''],['tools','Tools',0,''],['settings','Settings',0,'']];
  $('tabs').replaceChildren(...defs.map(([id,name,n,l])=>el('button',{class:TAB===id?'on':'','aria-current':TAB===id?'page':null,onclick:()=>{TAB=id;location.hash=id;if(id==='audit')$('tab-audit').dataset.loaded='';if(id==='settings')$('tab-settings').dataset.loaded='';if(id==='map')$('tab-map').dataset.loaded='';render();if(innerWidth>=1100)scrollTo({top:0})}},el('span',{class:'ti','aria-hidden':'true'},TABINFO[id][0]),el('span',{},name,el('small',{},TABINFO[id][1])),n?el('span',{class:'badge '+l},String(n)):null)));
  for(const[id]of defs)$('tab-'+id).classList.toggle('hide',TAB!==id||!!WIZ)}
 function header(){$('ver').textContent='v'+R.version;const w=worst(problems());
@@ -103,7 +109,7 @@ function mapSelect(id){MSEL=MSEL===id?null:id;const svg=$('map-svg');if(!svg)ret
  for(const g of svg.querySelectorAll('[data-id]')){const on=!rel||rel.has(g.dataset.id);g.setAttribute('opacity',on?1:0.3);g.setAttribute('aria-pressed',g.dataset.id===MSEL?'true':'false')}
  mapDetail()}
 function diskLine(x){if(x.type==='zfs')return [x.size,x.health==='ONLINE'?'healthy':x.health,x.used_pct!=null?x.used_pct+'% full':''].filter(Boolean).join(' · ');
- const ok=x.health==='PASSED'||x.health==='OK';return [x.type?x.type.toUpperCase():'',x.size,ok?'healthy':x.health==='UNKNOWN'?'health unknown':x.health,x.life_left!=null?x.life_left+'% life left':'',x.temp!=null?x.temp+' °C':''].filter(Boolean).join(' · ')}
+ const ok=x.health==='PASSED'||x.health==='OK';return [x.type?x.type.toUpperCase():'',x.size,ok?'healthy':x.health==='UNKNOWN'?'health unknown':x.health,x.life_left!=null?x.life_left+'% life left':'',x.temp!=null?x.temp+' °C':'',x.known?'kept on purpose: '+x.known:''].filter(Boolean).join(' · ')}
 function mapDetail(){const box=$('map-detail');if(!box)return;if(!MSEL){box.replaceChildren(el('p',{class:'hint',style:'margin:0'},'Tap or click a block to see its details and light up what it is tied to.'));return}
  const id=MSEL,k=id.split(':')[0],l=mapLevel(id),D=MAPD,rows=[];const row=(a,b)=>{if(b!=null&&b!=='')rows.push(el('div',{class:'row',style:'border-top:0;padding:2px 0'},el('span',{class:'k',style:'min-width:110px'},a),el('span',{},String(b))))};
  if(k==='guest'){const g=D.guests.find(x=>x.id===id)||{};row('Type',g.type==='lxc'?'Container (CT)':'Virtual machine (VM)');row('Runs on',g.node);row('Address',(g.ips||[]).join(', ')||'not known');row('State',g.status);
@@ -384,12 +390,15 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
  const checks=panel('🩺 Checks','Switch off a group you don\'t have. Switched-off checks are skipped completely.',
   ...S.checks.map(c=>fld(c.name,sw('chk-'+c.id,c.on))),
   fld('Node reporters (experimental, off by default)',sw('set-nr',v.node_reporters_enabled)),
-  fld('Warn when a disk is fuller than',num('set-disk',v.disk_warn_pct??85,50,99),'%'),
+  fld('Warn when a disk is fuller than',num('set-disk',v.disk_warn_pct??85,50,99),'% (node disks and container disks)'),
   fld('Warn when the last backup is older than',num('set-bak',v.backup_max_age_days??8,1,60),'days'),
   fld('Warn when a node uses more memory than',num('set-ram',v.ram_warn_pct??90,70,99),'%'),
   fld('Warn when a storage is fuller than',num('set-stor',v.storage_warn_pct??85,50,99),'%'),
   el('button',{class:'primary',onclick:e=>saveSettings({checks:Object.fromEntries(S.checks.map(c=>[c.id,on('chk-'+c.id)])),node_reporters_enabled:on('set-nr'),
-   disk_warn_pct:+val('set-disk'),backup_max_age_days:+val('set-bak'),ram_warn_pct:+val('set-ram'),storage_warn_pct:+val('set-stor')},e.target)},'Save checks'));
+   disk_warn_pct:+val('set-disk'),backup_max_age_days:+val('set-bak'),ram_warn_pct:+val('set-ram'),storage_warn_pct:+val('set-stor')},e.target)},'Save checks'),
+  (S.known_disks||[]).length?el('div',{style:'margin-top:14px'},el('h3',{},'💽 Disks you keep on purpose'),el('p',{class:'hint'},'Their health can\'t be read, and you said they are needed. Lab Doctor warns if one goes missing. Forget one you removed on purpose.'),
+   ...S.known_disks.map(k=>el('div',{class:'row'},el('span',{style:'flex:1'},k.node+': '+k.model+' · '+k.reason),el('button',{class:'small',onclick:async e=>{if(!confirm('Forget '+k.model+' on '+k.node+'? Lab Doctor will stop warning if it goes missing, and its note comes back while it is still plugged in.'))return;
+    e.target.disabled=true;const[ok,d]=await api('/api/disks/forget',{key:k.key});if(!ok){e.target.disabled=false;return toast(d.error||'Failed')}S.known_disks=S.known_disks.filter(x=>x.key!==k.key);toast('Forgotten');settingsRender()}},'Forget')))):null);
  const timing=panel('⏱ Automatic checks','How often Lab Doctor looks at the lab by itself. A new time applies right away. "Run checks now" at the top always works too.',
   fld('Run checks every',opts('set-int',v.interval_seconds??300,[[60,'1 minute'],[120,'2 minutes'],[300,'5 minutes'],[600,'10 minutes'],[900,'15 minutes'],[1800,'30 minutes'],[3600,'1 hour']])),
   fld('Look for new app versions every',opts('set-ver',v.version_interval_seconds??21600,[[3600,'hour'],[10800,'3 hours'],[21600,'6 hours'],[43200,'12 hours'],[86400,'day'],[604800,'week']]),'uses the internet; Proxmox package updates are read every check'),
@@ -414,6 +423,13 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
   el('div',{style:'overflow-x:auto'},el('table',{},el('thead',{},el('tr',{},el('th',{},'Name'),el('th',{},'Where'),el('th',{},'Port'),el('th',{},'Paths'),el('th',{},''))),stb)),
   el('div',{style:'margin-top:8px;display:flex;gap:6px'},el('button',{onclick:()=>stb.append(svcRow({}))},'+ Add service'),
    el('button',{class:'primary',onclick:e=>saveSettings({services:[...stb.querySelectorAll('tr')].map(tr=>({name:tr.querySelector('.s-name').value,ip:tr.querySelector('.s-ip').value,match:tr.querySelector('.s-match').value,port:+tr.querySelector('.s-port').value,path:tr.querySelector('.s-path').value,open:tr.querySelector('.s-open').value,scheme:tr.querySelector('.s-https').checked?'https':'http'}))},e.target)},'Save services')));
+ const ltb=el('tbody',{},...(S.links||[]).map(linkRow));
+ const groups=[...new Set((S.links||[]).map(l=>l.group).filter(Boolean))];
+ const links=panel('🔗 Links','Your own tiles on the Links tab, next to the ones Lab Doctor finds by itself. Tick watch to check one like an app: it then alerts when it stops answering. Unticked, it is only a link.',
+  el('datalist',{id:'k-groups'},...groups.map(g=>el('option',{value:g}))),
+  el('div',{style:'overflow-x:auto'},el('table',{},el('thead',{},el('tr',{},el('th',{},'Icon'),el('th',{},'Name'),el('th',{},'Address'),el('th',{},'Group'),el('th',{},'Watch'),el('th',{},''))),ltb)),
+  el('div',{style:'margin-top:8px;display:flex;gap:6px'},el('button',{onclick:()=>ltb.append(linkRow({}))},'+ Add link'),
+   el('button',{class:'primary',onclick:e=>saveSettings({links:[...ltb.querySelectorAll('tr')].map(tr=>({icon:tr.querySelector('.k-icon').value,name:tr.querySelector('.k-name').value,url:tr.querySelector('.k-url').value.trim(),group:tr.querySelector('.k-group').value,watch:tr.querySelector('.k-watch').checked}))},e.target)},'Save links')));
  const nasBox=el('div',{},...S.nas.map(nasRow));
  const lab=panel('🏠 Lab addresses','',
   fld('Proxmox nodes',el('input',{id:'set-pve',value:(v.pve_hosts||[]).join(', '),style:'flex:1;min-width:220px'}),'comma-separated'),
@@ -445,7 +461,7 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
    el('button',{style:'margin-left:auto',title:'Connect Proxmox and find your apps step by step',onclick:()=>wizOpen()},'🧭 Setup wizard'),
    el('button',{onclick:async()=>{await api('/api/logout',{});S=null;settingsTab()}},'Log out')),
   el('p',{class:'hint'},'Connect or change an outside service at any time. Every change here is written to the Audit tab (never the keys themselves).'),ints,
-  el('h2',{},'Checks'),timing,panel('🛠 Maintenance mode','Silence alerts while you upgrade or restart something. It now lives on the 🛠 Maintenance button at the top of every tab.',el('button',{onclick:openMaint},'Open maintenance')),el('h2',{},'Access'),accessPanel(),el('h2',{},'Lab Doctor'),panel('⬆️ Lab Doctor version','',el('div',{id:'updbox'},el('div',{class:'hint'},'Loading…'))),checks,alerts,ai,services,lab,printer,page,hist);updPanel()}
+  el('h2',{},'Checks'),timing,panel('🛠 Maintenance mode','Silence alerts while you upgrade or restart something. It now lives on the 🛠 Maintenance button at the top of every tab.',el('button',{onclick:openMaint},'Open maintenance')),el('h2',{},'Access'),accessPanel(),el('h2',{},'Lab Doctor'),panel('⬆️ Lab Doctor version','',el('div',{id:'updbox'},el('div',{class:'hint'},'Loading…'))),checks,alerts,ai,services,links,lab,printer,page,hist);updPanel()}
 let U=null;
 async function updPanel(){const[ok,d]=await api('/api/update');if(ok){U=d;drawUpd()}}
 function drawUpd(){const box=$('updbox');if(!box||!U)return;const newer=U.latest&&U.latest!==U.current&&vt(U.latest)>vt(U.current);
@@ -795,6 +811,21 @@ function appsTab(){const box=$('tab-apps'),A=(R.apps&&R.apps.cards)||[];
  const at=R.apps.at?'Checked '+new Date(R.apps.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+' · ':'';
  box.replaceChildren(el('p',{class:'hint',style:'margin:4px 0 0'},at+'A problem on a card also shows under Overview → Needs attention, with its fix.'),
   rich.length?el('div',{class:'apps'},...rich.map(appCard)):'',plain.length?el('div',{class:'apps mini'},...plain.map(appCard)):'')}
+// ---- Links (1.8.0): every page of the lab as tiles in groups. Found ones first come from Proxmox, Services, the printer and Home Assistant.
+function linkTile(t){const ok=/^https?:\/\//i.test(t.url||''),st=t.state==='up'?'Answering':t.state==='down'?'Not answering':'';
+ return el(ok?'a':'div',{class:'ltile'+(t.state==='down'?' down':''),href:ok?t.url:null,target:ok?'_blank':null,rel:ok?'noopener noreferrer':null,title:t.url+(st?' · '+st:'')},
+  el('span',{class:'li','aria-hidden':'true'},t.icon||'🔗'),el('span',{class:'ln'},t.name),st?el('span',{class:'dot '+t.state,role:'img','aria-label':st}):null)}
+function linksTab(){const box=$('tab-links'),G=(R.links&&R.links.groups)||[];
+ if(!G.length){box.replaceChildren(panel('🔗 Links','No links yet. They fill in by themselves after the first check (Proxmox nodes and your apps), or add your own in Settings → Links.'));return}
+ box.replaceChildren(el('p',{class:'hint',style:'margin:4px 0 0'},'Tap a tile to open it in a new tab. A green dot: it answers; red: it doesn\'t. Add or change your own links in Settings → 🔗 Links.'),
+  ...G.map(g=>el('section',{class:'lgroup','aria-label':g.name},el('h2',{},g.name),el('div',{class:'links'},...g.tiles.map(linkTile)))))}
+function linkRow(l){const icons=(S&&S.link_icons)||['🔗'],sel=el('select',{class:'k-icon','aria-label':'Icon'});for(const i of icons){const o=el('option',{value:i},i);if(i===(l.icon||'🔗'))o.selected=true;sel.append(o)}
+ const w=el('input',{class:'k-watch',type:'checkbox'});w.checked=!!l.watch;
+ return el('tr',{},el('td',{},sel),el('td',{},el('input',{class:'k-name',value:l.name||'',placeholder:'e.g. TrueNAS',style:'width:130px'})),
+  el('td',{},el('input',{class:'k-url',value:l.url||'',placeholder:'http://192.0.2.10:8080',style:'width:220px'})),
+  el('td',{},el('input',{class:'k-group',value:l.group||'',placeholder:'e.g. Storage',list:'k-groups',style:'width:120px'})),
+  el('td',{},el('label',{class:'hint',style:'margin:0',title:'Check it like an app and alert when it stops answering'},w,' watch')),
+  el('td',{},el('button',{title:'Remove',onclick:e=>e.target.closest('tr').remove()},'✕')))}
 // ---- Look closer (1.5.0): one node, guest or storage over a day, week or month, from Proxmox's own history ----
 const CLOSER=el('div',{class:'ccard',id:'ch-closer',style:'margin-top:14px'});let LC={item:null,range:'day',data:null,busy:false,at:0};
 try{const v=JSON.parse(localStorage.getItem('ld_closer')||'{}');if(typeof v.item==='string')LC.item=v.item;if(['day','week','month'].includes(v.range))LC.range=v.range}catch(e){}
@@ -871,7 +902,7 @@ function drawTicker(){const t=$('ticker');const on=R&&R.ticker!==false&&TAB==='o
  requestAnimationFrame(()=>{track.style.animationDuration=Math.max(20,track.scrollWidth/2/45)+'s'})}
 if(RM)setInterval(()=>{if(R&&TAB==='overview'&&!TK_PAUSED){TK_I++;TK_KEY='';drawTicker()}},7000);
 let RS_T=0;window.addEventListener('resize',()=>{clearTimeout(RS_T);RS_T=setTimeout(()=>{if(D&&TAB==='day')drawDash()},250)});
-function render(){if(!R)return;header();tabs();drawTicker();if(TAB==='overview'){overview();dashLoad()}if(TAB==='apps')appsTab();if(TAB==='day')dayTab();if(TAB==='updates')updates();if(TAB==='history')history();if(TAB==='audit'&&!$('tab-audit').dataset.loaded)auditTab();if(TAB==='tools')tools();if(TAB==='map')mapTab();if(TAB==='settings'&&!$('tab-settings').dataset.loaded)settingsTab()}
+function render(){if(!R)return;header();tabs();drawTicker();if(TAB==='overview'){overview();dashLoad()}if(TAB==='apps')appsTab();if(TAB==='links')linksTab();if(TAB==='day')dayTab();if(TAB==='updates')updates();if(TAB==='history')history();if(TAB==='audit'&&!$('tab-audit').dataset.loaded)auditTab();if(TAB==='tools')tools();if(TAB==='map')mapTab();if(TAB==='settings'&&!$('tab-settings').dataset.loaded)settingsTab()}
 // When the page can't reach Lab Doctor. The usual cause after an update or a new certificate: the browser accepted
 // the OLD certificate for this tab and silently refuses the new one for background requests. Only a reload shows
 // its warning (with Proceed), so say that plainly instead of "retrying" forever.
