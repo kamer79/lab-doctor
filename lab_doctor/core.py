@@ -340,7 +340,7 @@ def category(fid):
         return "cluster"
     if head in ("cluster", "node", "disk", "guest", "guests"):
         return "cluster"
-    if head in ("storage", "backup", "nas", "mount", "smbver", "ct", "kernel"):
+    if head in ("storage", "backup", "nas", "mount", "smbver", "ct", "kernel", "drive", "zfs"):
         return "storage"
     if head in ("internet", "dns"):
         return "network"

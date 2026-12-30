@@ -47,6 +47,8 @@ def subject(f):
         return "svc:" + fid[len("svc."):], False
     if p[0] == "arr" and len(p) >= 3:
         return "svc:" + p[1], False
+    if p[0] in ("drive", "zfs") and len(p) >= 3:   # 1.6.0 disk health: shown on its node
+        return "node:" + p[1], False
     if p[0] == "node" and len(p) >= 3:            # node pressure: RAM, load, swap, IO wait
         return "node:" + p[1], False
     return None, False

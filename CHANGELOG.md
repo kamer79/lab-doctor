@@ -304,3 +304,13 @@ Lab Doctor watches a Proxmox homelab from a small separate machine: cluster and 
 - Like every chart: point at it or tap it for the exact values, and **Show the numbers** gives a plain table. The choice is remembered.
 - Fixed: the Apps tab could show the word "null" when there were only big cards or only small ones. A test now checks the whole page for this mistake.
 - Tests: 9 new (guest, node and storage history in the right units, gaps kept, read only with the read-only token, kept for 5 minutes, only items on the map, a refused history says what to do, problems marked, cards point at their chart, the page parts and "null" never shown)
+
+## 1.6.0 — 2026-12-30
+- **Disk health, read-only:** every hour Lab Doctor asks Proxmox about each disk on each node, with the same read-only token (PVEAuditor). Nothing runs on the nodes and nothing is changed.
+- **What it watches:** a disk that reports a failing health check (SMART), SSDs and NVMe disks with less than 20% of their life left (a problem under 10%), NVMe warnings and data integrity errors, bad sectors on hard disks (a problem when their number grows), new cable errors (old ones never go away, so only new ones count), hot disks, and ZFS pools: not ONLINE, data errors, not checked (scrubbed) for over 40 days, or over 80% full.
+- **In plain words:** each card says what it means and what to do, for example "This disk is starting to fail: copy important data off it and plan a replacement." A USB stick whose health can't be read is a note, not a problem.
+- **On the Map:** a node's details list its disks and pools (type, size, health, life left, temperature), and a disk problem colours its node.
+- **Settings:** switch it off under Checks (**Disk health**), or read the disks every hour, 6 hours or day under Timing. **Run checks now** reads them at once.
+- Counters that only matter when they grow are remembered in `disk_state.json` by each disk's serial number, which stays on the Lab Doctor machine and never appears on the page or in alerts.
+- **Pi-hole in the version watch:** Pi-hole 6 shows when a newer version is out, read without its password, whether Pi-hole is set up as a service or only under Settings → Pi-hole.
+- Tests: 19 new (disk answers shaped like Proxmox 9: healthy lab, every kind of problem, growing counters, serial numbers kept private, ZFS pools, the map, reading once an hour, switching off, a refused token, settings; Pi-hole versions)

@@ -23,6 +23,7 @@ from .integrations import heartbeat_loop, send_alert
 from .checkpoints import checkpoint_loop, compare as compare_checkpoint, enabled as checkpoints_enabled, last_checkpoint
 from .updater import UPDATE_STATE, install_update, latest_release, restart_self, rollback, update_startup_guard, update_view
 from .metrics import dashboard
+from .disks import disk_view
 from .settings import INT_BY_ID, INT_TESTS, apply_settings, save_config, settings_view, test_integration
 from .depmap import current as map_current
 from .history import chart_item, read as read_history
@@ -98,7 +99,8 @@ def report():
                 ai_enabled=ai_cfg()["enabled"], update_notes=CFG.get("update_notes", {}),
                 version_interval=CFG.get("version_interval_seconds", 21600), wizard=wizard.needed(),
                 install_cmd=f"curl -fsS {page_url()}/reporter/install.sh | sh",
-                reporters_enabled=bool(CFG.get("node_reporters_enabled", False)), ticker=CFG.get("ticker", True))
+                reporters_enabled=bool(CFG.get("node_reporters_enabled", False)), ticker=CFG.get("ticker", True),
+                disks=disk_view())
     return data
 
 
@@ -353,11 +355,14 @@ function mapSelect(id){MSEL=MSEL===id?null:id;const svg=$('map-svg');if(!svg)ret
  if(rel)for(const x of [...rel])if(x.startsWith('guest:'))for(const y of dependsOnOf(x))if(y.startsWith('node:'))rel.add(y);
  for(const g of svg.querySelectorAll('[data-id]')){const on=!rel||rel.has(g.dataset.id);g.setAttribute('opacity',on?1:0.3);g.setAttribute('aria-pressed',g.dataset.id===MSEL?'true':'false')}
  mapDetail()}
+function diskLine(x){if(x.type==='zfs')return [x.size,x.health==='ONLINE'?'healthy':x.health,x.used_pct!=null?x.used_pct+'% full':''].filter(Boolean).join(' · ');
+ const ok=x.health==='PASSED'||x.health==='OK';return [x.type?x.type.toUpperCase():'',x.size,ok?'healthy':x.health==='UNKNOWN'?'health unknown':x.health,x.life_left!=null?x.life_left+'% life left':'',x.temp!=null?x.temp+' °C':''].filter(Boolean).join(' · ')}
 function mapDetail(){const box=$('map-detail');if(!box)return;if(!MSEL){box.replaceChildren(el('p',{class:'hint',style:'margin:0'},'Tap or click a block to see its details and light up what it is tied to.'));return}
  const id=MSEL,k=id.split(':')[0],l=mapLevel(id),D=MAPD,rows=[];const row=(a,b)=>{if(b!=null&&b!=='')rows.push(el('div',{class:'row',style:'border-top:0;padding:2px 0'},el('span',{class:'k',style:'min-width:110px'},a),el('span',{},String(b))))};
  if(k==='guest'){const g=D.guests.find(x=>x.id===id)||{};row('Type',g.type==='lxc'?'Container (CT)':'Virtual machine (VM)');row('Runs on',g.node);row('Address',(g.ips||[]).join(', ')||'not known');row('State',g.status);
   row('Services',svcsOf(id).map(s=>s.slice(4)).join(', '));row('Uses',[...new Set(D.links.filter(x=>x.from===id&&!x.to.startsWith('node:')).map(x=>mapLabel(x.to)))].join(', '))}
  if(k==='node'){const n=D.nodes.find(x=>x.id===id)||{};row('State',n.status);row('Guests',D.guests.filter(g=>g.node===n.name).length);
+   for(const x of (((R||{}).disks||{}).nodes||{})[n.name]||[])row(x.type==='zfs'?'ZFS '+x.pool:x.dev,diskLine(x));
   row('Local storage',D.storages.filter(s=>!s.shared&&(s.nodes||[]).includes(n.name)).map(s=>s.name).join(', '))}
  if(k==='storage'){const s=D.storages.find(x=>x.id===id)||{};row('Type',s.type);row('Server',s.server);row('Path',s.path||s.pool);row('Nodes',(s.nodes||[]).join(', '));
   row('Used by',dependentsOf(id).filter(x=>x.startsWith('guest:')).length+' guests')}
@@ -642,7 +647,8 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
   fld('Run checks every',opts('set-int',v.interval_seconds??300,[[60,'1 minute'],[120,'2 minutes'],[300,'5 minutes'],[600,'10 minutes'],[900,'15 minutes'],[1800,'30 minutes'],[3600,'1 hour']])),
   fld('Look for new app versions every',opts('set-ver',v.version_interval_seconds??21600,[[3600,'hour'],[10800,'3 hours'],[21600,'6 hours'],[43200,'12 hours'],[86400,'day'],[604800,'week']]),'uses the internet; Proxmox package updates are read every check'),
   fld('Run the test download every',opts('set-spd',v.speed_interval_minutes??60,[[15,'15 minutes'],[60,'hour'],[180,'3 hours'],[360,'6 hours'],[720,'12 hours'],[1440,'day']]),'or on Run checks now'),
-  el('button',{class:'primary',onclick:e=>saveSettings({interval_seconds:+val('set-int'),version_interval_seconds:+val('set-ver'),speed_interval_minutes:+val('set-spd')},e.target)},'Save timing'));timing.id='p-timing';
+  fld('Check disk health every',opts('set-dsk',v.disk_interval_hours??1,[[1,'hour'],[6,'6 hours'],[24,'day']]),'asks every disk on every node through Proxmox, or on Run checks now'),
+  el('button',{class:'primary',onclick:e=>saveSettings({interval_seconds:+val('set-int'),version_interval_seconds:+val('set-ver'),speed_interval_minutes:+val('set-spd'),disk_interval_hours:+val('set-dsk')},e.target)},'Save timing'));timing.id='p-timing';
  const alerts=panel('🔔 Alerts','How alerts reach you is set under Integrations above.',
   fld('Send alerts',sw('set-al',v.alerts_enabled??true)),
   fld('Alert after a problem is seen',opts('set-after',v.alert_after_runs??2,[[1,'1 check (fastest)'],[2,'2 checks in a row'],[3,'3 checks in a row']])),
@@ -1538,7 +1544,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/run", "/test-alert", "/test-telegram") and not self._authed():
             return
         if self.path == "/run":
-            FORCE_REFRESH.update(versions=True, speed=True)   # a manual run also refreshes versions and the test download
+            FORCE_REFRESH.update(versions=True, speed=True, disks=True)   # a manual run also refreshes versions and the test download
             threading.Thread(target=run_checks, daemon=True).start()
             time.sleep(0.3)
             self._send(200, "started", "text/plain; charset=utf-8")

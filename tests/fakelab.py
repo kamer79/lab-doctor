@@ -154,6 +154,20 @@ class FakeLab:
                         return self._send(200, fake_rrd(parts, path))
                     if parts[2] == "status":
                         return self._send(200, s["node_status"].get(node, {}))
+                    if parts[2].startswith("disks") and len(parts) >= 4:        # disk health (1.6.0)
+                        if s.get("disks_refused"):
+                            return self._send(403, None)
+                        sub = parts[3].split("?")[0]
+                        if sub == "list":
+                            return self._send(200, s.get("disks", {}).get(node, []))
+                        if sub == "smart":
+                            dev = path.split("disk=", 1)[-1]
+                            return self._send(200, s.get("smart", {}).get(f"{node}:{dev}",
+                                                                          {"health": "PASSED", "type": "ata", "attributes": []}))
+                        if sub == "zfs" and len(parts) == 4:
+                            return self._send(200, s.get("zfs", {}).get(node, []))
+                        if sub == "zfs":
+                            return self._send(200, s.get("zfs_detail", {}).get(parts[4], {}))
                     if parts[2] == "certificates" and len(parts) >= 4 and parts[3] == "info":
                         return self._send(200, [{"filename": "pve-ssl.pem", "fingerprint": lab.fingerprint(colons=True)},
                                                 {"filename": "pve-root-ca.pem", "fingerprint": "00:11"}])

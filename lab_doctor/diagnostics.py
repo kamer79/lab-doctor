@@ -774,6 +774,31 @@ def qbit_latest():
     return best, "https://www.qbittorrent.org/news"
 
 
+def is_pihole(name):
+    return name.lower().replace("-", "").replace(" ", "") == "pihole"
+
+
+def pihole_versions(base):
+    """Pi-hole 6 reports its own parts (core, web, FTL) and the newest of each, without a password."""
+    v = get_json(f"{base}/api/info/version")["version"]
+    parts = {}
+    for key in ("core", "web", "ftl"):
+        local = str(((v.get(key) or {}).get("local") or {}).get("version") or "").lstrip("v")
+        remote = str(((v.get(key) or {}).get("remote") or {}).get("version") or "").lstrip("v")
+        if local:
+            parts[key] = (local, remote)
+    if "core" not in parts:
+        raise ValueError("Pi-hole did not report its version")
+    cur, newest = parts["core"]
+    if newest and vtuple(newest) > vtuple(cur):
+        latest = newest
+    elif any(r and vtuple(r) > vtuple(l) for l, r in parts.values()):
+        latest = "newer"                      # only the web interface or FTL has an update
+    else:
+        latest = None
+    return cur, latest, "https://github.com/pi-hole/pi-hole/releases"
+
+
 def installed_and_latest(name, addr):
     """Returns (installed, latest, link) or raises. latest None = app says it is current."""
     ip, port = addr
@@ -795,6 +820,8 @@ def installed_and_latest(name, addr):
     if name == "Open WebUI":
         cur = get_json(f"{base}/api/version")["version"]
         return (cur, *gh_latest("open-webui/open-webui"))
+    if is_pihole(name):
+        return pihole_versions(base)
     if name == "Portainer":
         cur = get_json(f"{base}/api/system/status")["Version"]     # answers without a login
         return (cur, *gh_latest("portainer/portainer"))
@@ -881,6 +908,9 @@ def check_versions(pve):
     except Exception as e:
         out.append(finding("ver.host", "info", "This machine's updates not checked", scrub(e)))
     addrs = service_addresses(pve)
+    pihole_ip = (CFG.get("pihole") or {}).get("ip")
+    if pihole_ip and not any(is_pihole(n) for n in addrs):
+        addrs["Pi-hole"] = (pihole_ip, 80)           # set in Settings → Pi-hole without being a service
     for name, addr in addrs.items():
         try:
             res = installed_and_latest(name, addr)

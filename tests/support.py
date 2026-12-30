@@ -47,7 +47,7 @@ def ld():
         folder = program_copy()
         sys.path.insert(0, folder)
         names = ["core", "security", "collectors", "backuplog", "depmap", "rootcause", "diagnostics", "intelligence", "remediation", "incidents",
-                 "integrations", "checkpoints", "updater", "settings", "runner", "wizard", "web", "metrics", "printer", "apps", "history"]
+                 "integrations", "checkpoints", "updater", "settings", "runner", "wizard", "web", "metrics", "printer", "apps", "history", "disks"]
         mods = {n: importlib.import_module(f"lab_doctor.{n}") for n in names}
         assert mods["core"].BASE == folder, "tests must never run against a real install"
         _MODS = type("LD", (), mods)
@@ -67,7 +67,7 @@ def reset(extra_config=None):
     l.scenario = default_scenario()
     l.calls.clear()
     l.alerts.clear()
-    for f in ("alerts.json", "dismissed.json", "maintenance.json", "events.log", "pve_pins.json", "incidents.json", "backup_logs.json"):
+    for f in ("alerts.json", "dismissed.json", "maintenance.json", "events.log", "pve_pins.json", "incidents.json", "backup_logs.json", "disk_state.json"):
         try:
             os.remove(os.path.join(folder, f))
         except OSError:
@@ -87,6 +87,7 @@ def reset(extra_config=None):
     m.remediation.FIX_LAST.clear()
     m.remediation.FIX_STATE.update(busy=False, fid=None, steps=[], ok=None, result=None)
     m.core.VERSION_CACHE.update(at=0, findings=[])
+    m.disks.CACHE.update(at=0, findings=[], view={})
     m.depmap.RAW.clear()
     m.history._CACHE.clear()
     m.depmap.MAP.clear()

@@ -25,7 +25,7 @@ UPDATE_FILES = ["labdoctor.py", "set-secret.sh", "labdoctor.service", "README.md
 # Never replaced by an update or a roll back, whatever a release lists.
 KEEP_LOCAL = {"config.json", "secrets.env", "tls", "pve_pins.json", "pve-root-ca.pem", "events.log", "alerts.json", "dismissed.json", "maintenance.json", "audit",
               "nodes", "backups", "ai", "ai_summaries.json", "update_pending.json", "incidents.json", "backup_logs.json", "metrics.jsonl",
-              "installed_files.json"}
+              "installed_files.json", "disk_state.json"}
 
 
 def release_files(root):

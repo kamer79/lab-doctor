@@ -15,6 +15,7 @@ from .settings import check_on, prune_history
 from .metrics import record as record_metrics
 from .printer import check_printer
 from .apps import build_cards
+from .disks import cached_disks
 
 
 def run_checks():
@@ -91,6 +92,11 @@ def run_checks():
             results += check_node_updates(pve if pve_ok else None)
     except Exception as e:
         results.append(finding("err.nodeupd", "info", "Node updates not checked", scrub(e)))
+    try:
+        if check_on("disks"):
+            results += cached_disks(pve if pve_ok else None, force=FORCE_REFRESH.pop("disks", False))
+    except Exception as e:
+        results.append(finding("err.disks", "info", "Disk health not checked", scrub(e)))
     printer_card = None
     try:
         if check_on("printer"):
