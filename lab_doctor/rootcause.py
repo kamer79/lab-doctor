@@ -14,10 +14,10 @@ import re
 import threading
 import time
 
-from .core import BASE, CFG, audit
+from .core import CFG, audit, DATA_DIR
 from .depmap import current as map_current, dependents, mount_root
 
-INC_FILE = os.path.join(BASE, "incidents.json")
+INC_FILE = os.path.join(DATA_DIR, "incidents.json")
 INC_LOCK = threading.Lock()
 KEEP = 200
 PROBLEM = ("warn", "crit")

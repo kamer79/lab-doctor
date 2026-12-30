@@ -407,6 +407,8 @@ The name must end in `.lan`, `.local` or `.home.arpa`, or be the machine's own n
 
 *Your `config.json`, `secrets.env`, history, audit log and AI files are never replaced.*
 
+**Keeping your data in another folder (optional, from 1.7.0):** by default your config, secrets, history and backups sit in `~/labdoctor` next to the program. To keep them apart, add the line `Environment=LABDOCTOR_DATA_DIR=%h/labdoctor-data` under `[Service]` in `~/.config/systemd/user/labdoctor.service`, move those files there, then run `systemctl --user daemon-reload` and `systemctl --user restart labdoctor`. Most people never need this.
+
 **Roll back:** same panel → **Roll back to** → pick a saved version → **Roll back**. The last 3 versions are kept. If a new version fails to start 3 times in a row, Lab Doctor rolls back by itself and records it in the Audit tab.
 
 ---

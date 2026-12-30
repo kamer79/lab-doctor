@@ -10,10 +10,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .core import BASE, CFG, RUNTIME, STATE, audit, log_event, recent_events, scrub
+from .core import CFG, RUNTIME, STATE, audit, log_event, recent_events, scrub, DATA_DIR
 
 
-AI_FILE = os.path.join(BASE, "ai_summaries.json")
+AI_FILE = os.path.join(DATA_DIR, "ai_summaries.json")
 
 
 AI_LOCK = threading.Lock()

@@ -11,7 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .core import BASE, CFG, DEFAULT_REPO, SECRETS, VERSION, audit, log_event, scrub, vtuple
+from .core import BASE, CFG, DEFAULT_REPO, SECRETS, VERSION, audit, log_event, scrub, vtuple, DATA_DIR
 from .diagnostics import changelog_since, github_api
 from .intelligence import ai_stop
 
@@ -42,12 +42,12 @@ def release_files(root):
     return safe + (["UPDATE_FILES"] if os.path.isfile(os.path.join(root, "UPDATE_FILES")) else [])
 
 
-BACKUP_DIR = os.path.join(BASE, "backups")
+BACKUP_DIR = os.path.join(DATA_DIR, "backups")
 
 
 # 1.5.2: the program files this install holds, written after every install and roll back. The next update
 # removes only files on this list that the new release no longer ships: never anything else in the folder.
-INSTALLED_LIST = os.path.join(BASE, "installed_files.json")
+INSTALLED_LIST = os.path.join(DATA_DIR, "installed_files.json")
 
 
 def _tree_files(root, items):
@@ -124,7 +124,7 @@ def _clean_after(old, new, who, why):
         audit("update.cleanup_failed", title=f"Could not remove old program files after {why}", by=who, error=scrub(e))
 
 
-PENDING_FILE = os.path.join(BASE, "update_pending.json")
+PENDING_FILE = os.path.join(DATA_DIR, "update_pending.json")
 
 
 KEEP_BACKUPS = 3

@@ -12,9 +12,9 @@ import threading
 import time
 import urllib.parse
 
-from .core import BASE, scrub
+from .core import scrub, DATA_DIR
 
-CACHE_FILE = os.path.join(BASE, "backup_logs.json")
+CACHE_FILE = os.path.join(DATA_DIR, "backup_logs.json")
 CACHE_LOCK = threading.Lock()
 KEEP_DAYS = 120
 NEW_LOGS_PER_RUN = 25          # the first runs read the history a bit at a time, not all at once

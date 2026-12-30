@@ -13,6 +13,8 @@ from fakelab import FakeLab, READ_TOKEN, POWER_TOKEN, write_site  # noqa: E402,F
 
 SECRET_VALUES = [READ_TOKEN.split("=")[1], POWER_TOKEN.split("=")[1], "test-hook-0123456789",
                  "0123456789abcdef0123456789abcdef"]
+# Tests keep their data in the throwaway copy, never in a data folder set for a real install.
+os.environ.pop("LABDOCTOR_DATA_DIR", None)
 _LAB = None
 _COPY = None
 _MODS = None
@@ -50,6 +52,7 @@ def ld():
                  "integrations", "checkpoints", "updater", "settings", "runner", "wizard", "web", "metrics", "printer", "apps", "history", "disks"]
         mods = {n: importlib.import_module(f"lab_doctor.{n}") for n in names}
         assert mods["core"].BASE == folder, "tests must never run against a real install"
+        assert mods["core"].DATA_DIR == folder, "tests must never write to a real data folder"
         _MODS = type("LD", (), mods)
     return _MODS
 

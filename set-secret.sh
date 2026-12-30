@@ -1,7 +1,8 @@
 #!/bin/sh
 # Stores one Lab Doctor secret on this machine only (secrets.env, readable by this user only).
 # Usage: set-secret.sh admin | proxmox | sonarr | radarr | prowlarr | qbittorrent | printer | github | telegram | heartbeat
-cd "$(dirname "$0")" || exit 1
+# Same folder as Lab Doctor's data: LABDOCTOR_DATA_DIR if set, else next to this script.
+cd "${LABDOCTOR_DATA_DIR:-$(dirname "$0")}" || exit 1
 umask 077
 
 ask_hidden() {  # $1 = prompt; result in REPLY_HIDDEN

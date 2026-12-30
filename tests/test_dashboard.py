@@ -25,9 +25,9 @@ class Dashboard(unittest.TestCase):
     def setUp(self):
         self.m = ld().metrics
         self.dir = tempfile.mkdtemp(prefix="ld-dash-")
-        self.saved = (self.m.FILE, self.m.BASE, dict(self.m._LAST), dict(self.m.SPEED_CACHE), self.m.RUNTIME.get("one_shot"))
+        self.saved = (self.m.FILE, self.m.DATA_DIR, dict(self.m._LAST), dict(self.m.SPEED_CACHE), self.m.RUNTIME.get("one_shot"))
         self.m.FILE = os.path.join(self.dir, "metrics.jsonl")
-        self.m.BASE = self.dir
+        self.m.DATA_DIR = self.dir
         self.m._LAST.update(t=0, speed_at=0, pruned=time.time())
         self.m.RUNTIME["one_shot"] = False
         self.interval = self.m.CFG.get("interval_seconds")
@@ -35,7 +35,7 @@ class Dashboard(unittest.TestCase):
         self.now = time.time()
 
     def tearDown(self):
-        self.m.FILE, self.m.BASE = self.saved[0], self.saved[1]
+        self.m.FILE, self.m.DATA_DIR = self.saved[0], self.saved[1]
         self.m._LAST.clear(), self.m._LAST.update(self.saved[2])
         self.m.SPEED_CACHE.clear(), self.m.SPEED_CACHE.update(self.saved[3])
         self.m.RUNTIME["one_shot"] = self.saved[4]

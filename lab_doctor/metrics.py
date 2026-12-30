@@ -10,9 +10,9 @@ import re
 import threading
 import time
 
-from .core import BASE, CFG, RUNTIME, SPEED_CACHE
+from .core import CFG, RUNTIME, SPEED_CACHE, DATA_DIR
 
-FILE = os.path.join(BASE, "metrics.jsonl")
+FILE = os.path.join(DATA_DIR, "metrics.jsonl")
 EVERY = 600                 # seconds between samples
 KEEP_DAYS = 90
 _LOCK = threading.Lock()
@@ -126,7 +126,7 @@ def problems_per_day(now, days=14):
     """New problems per day, from events.log."""
     counts = {}
     try:
-        with open(os.path.join(BASE, "events.log")) as f:
+        with open(os.path.join(DATA_DIR, "events.log")) as f:
             for line in f:
                 m = EVENT_RE.match(line)
                 if m:

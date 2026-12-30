@@ -6,14 +6,14 @@ import re
 import threading
 import time
 
-from .core import BASE, LOCK, STATE, audit, category, load_alert_state, log_event, save_alert_state
+from .core import LOCK, STATE, audit, category, load_alert_state, log_event, save_alert_state, DATA_DIR
 from .depmap import current as map_current, dependents, names_for
 from .remediation import revoke_approvals
 
 
 # Dismissing hides a problem from the page and from alerts. It comes back by itself when it clears
 # and later appears again, or straight away if it becomes critical while dismissed.
-DISMISS_FILE = os.path.join(BASE, "dismissed.json")
+DISMISS_FILE = os.path.join(DATA_DIR, "dismissed.json")
 
 
 DISMISS_LOCK = threading.Lock()
@@ -97,7 +97,7 @@ def undismiss(fid, who):
 
 # Silences a node, a check group or the whole lab for a set time while you work on it.
 # Problems it covers send no alerts and wait in their own list; monitoring resumes by itself.
-MAINT_FILE = os.path.join(BASE, "maintenance.json")
+MAINT_FILE = os.path.join(DATA_DIR, "maintenance.json")
 
 
 MAINT_LOCK = threading.Lock()

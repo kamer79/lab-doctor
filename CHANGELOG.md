@@ -314,3 +314,9 @@ Lab Doctor watches a Proxmox homelab from a small separate machine: cluster and 
 - Counters that only matter when they grow are remembered in `disk_state.json` by each disk's serial number, which stays on the Lab Doctor machine and never appears on the page or in alerts.
 - **Pi-hole in the version watch:** Pi-hole 6 shows when a newer version is out, read without its password, whether Pi-hole is set up as a service or only under Settings → Pi-hole.
 - Tests: 19 new (disk answers shaped like Proxmox 9: healthy lab, every kind of problem, growing counters, serial numbers kept private, ZFS pools, the map, reading once an hour, switching off, a refused token, settings; Pi-hole versions)
+
+## 1.7.0 — 2026-12-31
+Tidier inside, nothing changes on the page.
+- **The page has its own files:** its layout, look and code moved out of `web.py` into `lab_doctor/static/` (`page.html`, `app.css`, `app.js`). Lab Doctor joins them at start, so the browser gets exactly the same single page as before. `web.py` went from about 1,750 lines to 714, and GitHub now checks `app.js` for mistakes directly.
+- **Data in its own folder (optional):** set `LABDOCTOR_DATA_DIR` and your config, secrets, keys, history, audit log and backups live there instead of next to the program. Not set, everything stays where it is today, so nothing moves on an update. `set-secret.sh` uses the same folder. This prepares the other platforms planned for 2.0 (Docker, Home Assistant add-on), where the program and your data must be kept apart.
+- Tests: 6 new (the page built from its three files and shipped by updates; data files in the data folder, a new data folder readable by its owner only, no setting means no change, the start-up test writes nothing into the program folder)

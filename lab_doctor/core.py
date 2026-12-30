@@ -9,8 +9,13 @@ import threading
 import time
 
 
-# The folder that holds labdoctor.py, its config, keys and history (one level above this package).
+# The folder that holds labdoctor.py and the program files (one level above this package).
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# 1.7.0: your data (config, secrets, keys, history, backups) can live in its own folder, set with
+# LABDOCTOR_DATA_DIR. Not set: the data stays next to the program, as it always has.
+DATA_DIR = os.path.abspath(os.path.expanduser(os.environ.get("LABDOCTOR_DATA_DIR") or BASE))
+os.makedirs(DATA_DIR, mode=0o700, exist_ok=True)
 
 
 # The version lives in labdoctor.py only (the updater reads it there).
@@ -19,7 +24,7 @@ with open(os.path.join(BASE, "labdoctor.py"), encoding="utf-8") as _f:
 
 
 def load_json(name, default):
-    path = os.path.join(BASE, name)
+    path = os.path.join(DATA_DIR, name)
     if os.path.exists(path):
         with open(path) as f:
             return json.load(f)
@@ -28,7 +33,7 @@ def load_json(name, default):
 
 def load_secrets():
     secrets = {}
-    path = os.path.join(BASE, "secrets.env")
+    path = os.path.join(DATA_DIR, "secrets.env")
     if os.path.exists(path):
         with open(path) as f:
             for line in f:
@@ -148,7 +153,7 @@ def vtuple(v):
     return tuple(int(x) for x in re.findall(r"\d+", str(v))[:4])
 
 
-AUDIT_DIR = os.path.join(BASE, "audit")
+AUDIT_DIR = os.path.join(DATA_DIR, "audit")
 
 
 AUDIT_LOCK = threading.Lock()
@@ -260,7 +265,7 @@ def audit_months():
     return sorted((n[:-6] for n in os.listdir(AUDIT_DIR) if n.endswith(".jsonl")), reverse=True)
 
 
-ALERT_STATE_FILE = os.path.join(BASE, "alerts.json")
+ALERT_STATE_FILE = os.path.join(DATA_DIR, "alerts.json")
 
 
 def load_alert_state():
@@ -279,7 +284,7 @@ def save_alert_state(state):
 
 
 def save_secret(key, value):
-    path = os.path.join(BASE, "secrets.env")
+    path = os.path.join(DATA_DIR, "secrets.env")
     lines = []
     if os.path.exists(path):
         with open(path) as f:
@@ -310,12 +315,12 @@ def log_event(kind, f):
     if RUNTIME["one_shot"]:
         return
     line = f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {kind} [{f['level']}] {f['title']}\n"
-    with open(os.path.join(BASE, "events.log"), "a") as fh:
+    with open(os.path.join(DATA_DIR, "events.log"), "a") as fh:
         fh.write(line)
 
 
 def recent_events(n=15):
-    path = os.path.join(BASE, "events.log")
+    path = os.path.join(DATA_DIR, "events.log")
     if not os.path.exists(path):
         return []
     with open(path) as fh:

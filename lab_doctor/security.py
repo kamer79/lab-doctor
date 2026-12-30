@@ -15,16 +15,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .core import BASE, CFG, LAN_CTX, SECRETS, audit
+from .core import CFG, LAN_CTX, SECRETS, audit, DATA_DIR
 
 
 PVE_CTX = LAN_CTX
 
 
-PINS_FILE = os.path.join(BASE, "pve_pins.json")
+PINS_FILE = os.path.join(DATA_DIR, "pve_pins.json")
 
 
-CA_FILE = os.path.join(BASE, "pve-root-ca.pem")
+CA_FILE = os.path.join(DATA_DIR, "pve-root-ca.pem")
 
 
 PIN_LOCK = threading.Lock()
@@ -149,7 +149,7 @@ def check_password(pw):
 
 
 def remove_secret(key):
-    path = os.path.join(BASE, "secrets.env")
+    path = os.path.join(DATA_DIR, "secrets.env")
     if not os.path.exists(path):
         return
     with open(path) as f:
@@ -169,7 +169,7 @@ def remove_secret(key):
 # Lab Doctor makes its own certificate with OpenSSL (on every Debian machine), so the password and the
 # login cookie are encrypted on the network. Browsers warn once because nobody they know signed it;
 # Settings → Access shows its fingerprint so you can check that the certificate is really this one.
-TLS_DIR = os.path.join(BASE, "tls")
+TLS_DIR = os.path.join(DATA_DIR, "tls")
 TLS_CERT = os.path.join(TLS_DIR, "page-cert.pem")
 TLS_KEY = os.path.join(TLS_DIR, "page-key.pem")
 CA_CERT = os.path.join(TLS_DIR, "ca-cert.pem")     # "Lab Doctor CA": install once per device, renewals need nothing

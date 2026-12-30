@@ -9,7 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .core import BASE, CFG, DEFAULT_REPO, FORCE_REFRESH, SECRETS, SPEED_CACHE, VERSION, VERSION_CACHE, finding, page_url, save_secret, scrub, vtuple
+from .core import BASE, CFG, DEFAULT_REPO, FORCE_REFRESH, SECRETS, SPEED_CACHE, VERSION, VERSION_CACHE, finding, page_url, save_secret, scrub, vtuple, DATA_DIR
 from .apps import SVC_MS, qbit_get, qbit_login
 from .backuplog import guest_history
 from .collectors import ARR_APIS, DNS_RCODES, arr_get, discover_services, dns_a, dns_query, get_json, http_status, ping, PING_STATE, service_addresses, tcp_open, tls_valid, wants_https
@@ -1025,7 +1025,7 @@ def cached_versions(pve, force=False):
     return VERSION_CACHE["findings"]
 
 
-NODE_DIR = os.path.join(BASE, "nodes")
+NODE_DIR = os.path.join(DATA_DIR, "nodes")
 
 
 REPORTER_VERSION = "2"

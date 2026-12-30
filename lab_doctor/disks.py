@@ -12,9 +12,9 @@ import re
 import threading
 import time
 
-from .core import BASE, CFG, finding, scrub
+from .core import CFG, finding, scrub, DATA_DIR
 
-STATE_FILE = os.path.join(BASE, "disk_state.json")
+STATE_FILE = os.path.join(DATA_DIR, "disk_state.json")
 STATE_LOCK = threading.Lock()
 CACHE = {"at": 0, "findings": [], "view": {}}
 

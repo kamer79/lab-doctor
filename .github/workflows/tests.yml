@@ -26,9 +26,7 @@ jobs:
           command -v shellcheck || sudo apt-get install -y -q shellcheck
           shellcheck install.sh set-secret.sh
       - name: Check the page's JavaScript for syntax errors
-        run: |
-          python -I -c "import re, sys; sys.path.insert(0, '.'); from lab_doctor import web; open('page.js', 'w').write(';\n'.join(re.findall(r'<script>(.*?)</script>', web.PAGE, re.S)))"
-          node --check page.js
+        run: node --check lab_doctor/static/app.js
       - name: Start-up test
         run: python -I labdoctor.py --selftest
       - name: Automated tests

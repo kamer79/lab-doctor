@@ -7,7 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .core import _audit_file, audit, audit_months, BASE, CFG, DEFAULT_REPO, replace_dict, RUNTIME, scrub, SECRETS
+from .core import _audit_file, audit, audit_months, CFG, DEFAULT_REPO, replace_dict, RUNTIME, scrub, SECRETS, DATA_DIR
 from .security import CA_CERT, CA_FILE, PIN_CHANGED, PVE_OPENER, TLS_PROBLEM, cert_info, ensure_page_cert, load_pins, page_name_ok
 from .collectors import PVE, arr_get, service_addresses
 from .diagnostics import github_api, qbit_version
@@ -134,7 +134,7 @@ def check_on(name):
 
 
 def save_config(new):
-    path = os.path.join(BASE, "config.json")
+    path = os.path.join(DATA_DIR, "config.json")
     with open(path + ".new", "w") as f:
         json.dump(new, f, indent=2, ensure_ascii=False)
     os.replace(path + ".new", path)
@@ -435,7 +435,7 @@ def test_integration(iid):
 def prune_history():
     """Keep events.log and the audit log within the limits set in Settings (0 = keep everything)."""
     days = CFG.get("events_keep_days", 0)
-    path = os.path.join(BASE, "events.log")
+    path = os.path.join(DATA_DIR, "events.log")
     if days and os.path.exists(path):
         cutoff = (datetime.datetime.now() - datetime.timedelta(days=days)).strftime("%Y-%m-%d")
         with open(path) as f:
