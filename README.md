@@ -81,6 +81,7 @@ Step by step from a blank mini PC, with troubleshooting: **[INSTALL.md](INSTALL.
 - **Disk health:** SMART status, SSD wear, bad sectors, cable errors and temperature of every disk on every node, and ZFS pool state, scrubs and fullness, read from Proxmox with the read-only token
 - **Container disks:** running containers whose own disk is nearly full
 - **Links you watch:** your own links with Watch this ticked, checked like an app
+- **Network map:** one ping to each address of the home network every few hours (switch it off under Settings → Checks), for Map → Network
 - **Network:** packet loss and test download speed (catches a dead WAN line), router DNS and Pi-hole answers checked against Cloudflare plus a certificate check, Pi-hole ad blocking
 - **Services:** Sonarr, Radarr, Prowlarr, qBittorrent, Jellyfin, Plex, Seerr, Immich, Open WebUI, Portainer, Pi-hole (addresses found automatically), plus the Sonarr / Radarr / Prowlarr Health pages
 - **3D printer (optional):** Klipper and Moonraker state, failed print, low filament (Spoolman), hot boards and updates waiting, read only
@@ -130,6 +131,7 @@ Standard library only, one install, one service. Each module only uses the ones 
 | `backuplog` | Per-guest backup results read once from Proxmox's backup task logs |
 | `depmap` | The dependency map: service → guest → node → storage / NAS / network, from Proxmox plus your changes |
 | `apps` | The Apps tab: a card per app with its live numbers (arr apps, qBittorrent, shared storage) |
+| `netmap` | Map → Network: devices found on the home network, grouped by how fast they answer |
 | `links` | The Links tab: tiles found by Lab Doctor plus your own, and the check of links you watch |
 | `disks` | Disk health from Proxmox, and the disks you keep on purpose |
 | `printer` | The 3D printer check, read only through Moonraker |
@@ -230,7 +232,8 @@ Any earlier release can be restored from its tag.
 - [x] 1.6.1 · An app's name on the Apps tab opens the app, not the page Lab Doctor checks (Plex opens /web, Jellyfin its home page); an optional "page to open" per app in Settings
 - [x] 1.7.0 · Tidier code: the page moved out of `web.py` into its own files, and your data can live in its own folder with `LABDOCTOR_DATA_DIR` (needed for the platforms below)
 - [x] 1.8.0 · 🔗 Links tab (found pages plus your own, with Watch this), container disk nearly full, "I know, it's needed" for USB sticks whose health can't be read, Created by and links on the page
-- [ ] 1.9.0 · Map "Devices" view: a picture for each machine (you choose it), a side panel with its apps, guests and load, and only links Lab Doctor really knows
+- [x] 1.9.0 · Map → 🌐 Network: your setup found on the network by itself (a ping to each address every few hours), grouped by how fast devices answer (next to Lab Doctor, across a slower link such as Wi-Fi, on Wi-Fi), with the way to the internet and the link measured live
+- [ ] 1.10.0 · Map → your own layout: name areas (rooms, rack), drag devices into them and draw the cables you know, still coloured live
 - [ ] 2.0 · More platforms. Lab Doctor itself on a Debian machine or Proxmox container (best, as it sits outside what it watches), Docker, a Home Assistant add-on or Windows; Android, iOS and Windows as viewers of the page and its alerts
 - [ ] Visual map, step 2: an optional "Find devices on my network" scan, so you can name and add the other devices (Wi-Fi access points, printers, phones…) (to be decided after step 1)
 - [ ] Visual map, step 3: your own map: real cable links read from a managed switch or router where they allow it, plus your own layout, names and notes (to be decided after step 1)

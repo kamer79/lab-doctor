@@ -38,6 +38,7 @@ CHECK_GROUPS = [
     ("printer", "3D printer (Klipper through Moonraker)"),
     ("disks", "Disk health: SMART, SSD wear and ZFS pools on each node"),
     ("links", "Links you marked Watch this (Settings → Links)"),
+    ("netmap", "Network map: finds the devices on your network (one ping to each address every few hours)"),
 ]
 
 
@@ -61,6 +62,7 @@ SETTINGS_FIELDS = {
     "speed_interval_minutes": ("int", 15, 1440),
     "version_interval_seconds": ("int", 3600, 604800),
     "disk_interval_hours": ("int", 1, 24),
+    "netmap_interval_hours": ("int", 1, 24),
     "backup_max_age_days": ("int", 1, 60),
     "events_keep_days": ("int", 0, 3650),
     "audit_keep_months": ("int", 0, 120),
@@ -514,7 +516,7 @@ def settings_view():
         "values": {k: CFG.get(k) for k in SETTINGS_FIELDS},
         "defaults": {"interval_seconds": 300, "alerts_enabled": True, "alert_after_runs": 2, "realert_cooldown_minutes": 60,
                      "critical_reminder_hours": 6, "node_reporters_enabled": False, "fix_phone_approval": True, "require_login_to_view": True, "session_hours": 8, "bind_address": "0.0.0.0", "https": True, "https_port": 8443, "disk_warn_pct": 85,
-                     "backup_max_age_days": 8, "ram_warn_pct": 90, "storage_warn_pct": 85, "speed_interval_minutes": 60, "version_interval_seconds": 21600, "disk_interval_hours": 1, "events_keep_days": 0, "audit_keep_months": 0, "audit_checkpoints": True, "audit_checkpoint_hours": 168},
+                     "backup_max_age_days": 8, "ram_warn_pct": 90, "storage_warn_pct": 85, "speed_interval_minutes": 60, "version_interval_seconds": 21600, "disk_interval_hours": 1, "netmap_interval_hours": 6, "events_keep_days": 0, "audit_keep_months": 0, "audit_checkpoints": True, "audit_checkpoint_hours": 168},
         "checks": [{"id": g, "name": n, "on": check_on(g)} for g, n in CHECK_GROUPS],
         "services": CFG.get("services", []),
         "nas": CFG.get("nas", []),

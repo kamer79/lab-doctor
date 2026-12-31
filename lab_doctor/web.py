@@ -24,6 +24,7 @@ from .checkpoints import checkpoint_loop, compare as compare_checkpoint, enabled
 from .updater import UPDATE_STATE, install_update, latest_release, restart_self, rollback, update_startup_guard, update_view
 from .metrics import dashboard
 from .disks import disk_view
+from .netmap import maybe_scan as netmap_scan, view as netmap_view
 from .settings import INT_BY_ID, INT_TESTS, accept_disk, apply_settings, forget_disk, save_config, settings_view, test_integration
 from .depmap import current as map_current
 from .history import chart_item, read as read_history
@@ -296,6 +297,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, update_view())
         elif self.path == "/api/report":
             self._send(200, json.dumps(report()), "application/json")
+        elif self.path == "/api/netmap":
+            self._send(200, json.dumps(netmap_view()), "application/json")
         elif self.path == "/api/depmap":
             m = {k: v for k, v in map_current().items()}
             m["changes"] = CFG.get("depmap") or {"add": [], "hide": []}
@@ -479,6 +482,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"ok": True, "approvals": list_approvals()})
             except (ValueError, TypeError) as e:
                 self._json(400, {"error": str(e)})
+            return
+        if self.path == "/api/netmap/scan":
+            if not self._authed():
+                return
+            from .collectors import PVE
+            started = netmap_scan(PVE(), force=True)
+            if started:
+                audit("netmap.scan", title="Network scan started from the page", by=self.client_address[0])
+            self._json(200, {"ok": True, "started": started})
             return
         if self.path in ("/api/disks/accept", "/api/disks/forget"):
             if not self._authed():

@@ -126,7 +126,7 @@ class Printer(unittest.TestCase):
     def setUp(self):
         self.printer, self.calls = moonraker_state(), []
         self.srv = start(moonraker(self))
-        self.m = reset({"printer": {"ip": "127.0.0.1", "port": self.srv.server_address[1], "name": "Neptune"}})
+        self.m = reset({"printer": {"ip": "127.0.0.1", "port": self.srv.server_address[1], "name": "Workshop printer"}})
 
     def tearDown(self):
         self.srv.shutdown()
@@ -171,7 +171,7 @@ class Printer(unittest.TestCase):
         self.assertIn("system packages: 3 waiting", upd["detail"])
         self.m.core.CFG["printer"]["temp_max_c"] = 80
         got, _ = self.check()
-        self.assertEqual(got["printer.ok"]["title"], "Neptune is ready")
+        self.assertEqual(got["printer.ok"]["title"], "Workshop printer is ready")
 
     def test_klipper_shutdown_and_a_failed_print(self):
         self.printer.update(klippy_state="shutdown", state_message="MCU 'mcu' shutdown: Heater extruder not heating at expected rate",

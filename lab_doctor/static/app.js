@@ -91,7 +91,7 @@ function impact(id){const deps=dependentsOf(id),by=k=>deps.filter(d=>d.startsWit
 // ---- Map drawing (1.4.0): the lab Lab Doctor knows, as a picture. Colours are set on the shapes so a saved picture keeps them ----
 const MC={bg:'#0d1117',panel:'#161b22',panel2:'#1c232c',line:'#30363d',text:'#e6edf3',mute:'#8b949e',ok:'#3fb950',warn:'#d29922',crit:'#f85149',maint:'#58a6ff',off:'#6e7681'};
 const MMARK={ok:'✓',warn:'!',crit:'✕',maint:'‖',off:'–'},MWORD={ok:'OK',warn:'Needs a look',crit:'Problem',maint:'Maintenance',off:'Stopped'},MRANK={ok:0,off:0,maint:1,warn:2,crit:3};
-let MSEL=null,MRUN=null,MVIEW=(()=>{try{return localStorage.getItem('ld_map_view')||'draw'}catch(e){return 'draw'}})();
+let MSEL=null,MRUN=null,MVIEW=(()=>{try{return localStorage.getItem('ld_map_view2')||'net'}catch(e){return 'net'}})();
 function fit(t,px,size){const n=Math.max(3,Math.floor(px/(size*0.58)));t=String(t||'');return t.length>n?t.slice(0,n-1)+'…':t}
 function mapHealth(id){return (MAPD.health||{})[id]}
 function svcsOf(id){return MAPD.links.filter(l=>l.to===id&&l.from.startsWith('svc:')).map(l=>l.from)}
@@ -173,10 +173,10 @@ function mapSave(kind){const svg=$('map-svg');if(!svg)return;const c=svg.cloneNo
  const w=+svg.getAttribute('width'),h=+svg.getAttribute('height'),img=new Image();
  img.onload=()=>{const cv=el('canvas',{width:w*2,height:h*2}),x=cv.getContext('2d');x.scale(2,2);x.drawImage(img,0,0);cv.toBlob(b=>b?get(b,'png'):toast('Could not make the picture'),'image/png')};
  img.onerror=()=>toast('Could not make the picture; try "Save as SVG"');img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(txt)}
-function mapView(v){MVIEW=v;try{localStorage.setItem('ld_map_view',v)}catch(e){}
+function mapView(v){MVIEW=v;try{localStorage.setItem('ld_map_view2',v)}catch(e){}
  for(const b of document.querySelectorAll('#map-views button'))b.setAttribute('aria-pressed',b.dataset.v===v?'true':'false'),b.className=b.dataset.v===v?'on':'';
- $('map-pic').classList.toggle('hide',v!=='draw');$('map-list').classList.toggle('hide',v!=='list');if(v==='draw')drawMap()}
-async function mapRefresh(){if(!$('map-draw')){$('tab-map').dataset.loaded='';return mapTab()}const[ok,d]=await api('/api/depmap');if(ok&&d.at){MAPD=d;if(MVIEW==='draw')drawMap()}}
+ $('map-pic').classList.toggle('hide',v!=='draw');$('map-list').classList.toggle('hide',v!=='list');$('map-net').classList.toggle('hide',v!=='net');if(v==='draw')drawMap();if(v==='net')netDraw()}
+async function mapRefresh(){if(!$('map-draw')){$('tab-map').dataset.loaded='';return mapTab()}const[ok,d]=await api('/api/depmap');if(ok&&d.at){MAPD=d;if(MVIEW==='draw')drawMap();if(MVIEW==='net')netDraw()}}
 let MRS_T=0;window.addEventListener('resize',()=>{clearTimeout(MRS_T);MRS_T=setTimeout(()=>{if(MAPD&&TAB==='map'&&MVIEW==='draw')drawMap()},250)});
 async function mapTab(){const box=$('tab-map');if(box.dataset.loaded){if(MAPD&&R&&R.ran_at!==MRUN){MRUN=R.ran_at;mapRefresh()}return}box.dataset.loaded='1';MRUN=R&&R.ran_at;
  const[ok,d]=await api('/api/depmap');if(!ok){box.replaceChildren(el('div',{class:'empty'},'Map not available: '+(d.error||'error')));return}MAPD=d;
@@ -224,11 +224,11 @@ async function mapTab(){const box=$('tab-map');if(box.dataset.loaded){if(MAPD&&R
  const hid=(d.hidden||[]).map(h=>el('div',{class:'f'},el('span',{style:'flex:1'},mapLabel(h.from)+' → '+mapLabel(h.to)),
   el('button',{class:'small',onclick:()=>{const ch=mapChanges();ch.hide=ch.hide.filter(([a,b])=>!(a===h.from&&b===h.to));saveMap(ch,'Link restored')}},'Restore')));
  const missing=L.filter(l=>l.missing);
- const views=el('div',{class:'filters',id:'map-views',role:'group','aria-label':'How to show the map'},el('button',{'data-v':'draw',onclick:()=>mapView('draw')},'🖼️ Drawing'),el('button',{'data-v':'list',onclick:()=>mapView('list')},'📋 List and changes'));
+ const views=el('div',{class:'filters',id:'map-views',role:'group','aria-label':'How to show the map'},el('button',{'data-v':'net',onclick:()=>mapView('net')},'🌐 Network'),el('button',{'data-v':'draw',onclick:()=>mapView('draw')},'🖼️ Drawing'),el('button',{'data-v':'list',onclick:()=>mapView('list')},'📋 List and changes'));
  const pic=el('div',{id:'map-pic'},el('p',{class:'hint'},'Your lab as Lab Doctor knows it from Proxmox, with live colours. Point at a block for its address; tap or click it for details and to light up what it is tied to. Not the real cabling.'),
   el('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px'},el('button',{class:'small',onclick:()=>mapSave('png')},'⬇️ Save as picture (PNG)'),el('button',{class:'small',onclick:()=>mapSave('svg')},'Save as SVG')),
   el('div',{id:'map-draw',class:'mapdraw'}),el('div',{id:'map-detail',class:'panel',style:'margin-top:10px','aria-live':'polite'}));
- box.replaceChildren(views,pic,el('div',{id:'map-list'},...[lead,
+ box.replaceChildren(views,el('div',{id:'map-net',class:'hide'}),pic,el('div',{id:'map-list'},...[lead,
   d.errors&&d.errors.length?el('p',{class:'hint'},'⚠️ Some parts could not be read: '+d.errors.join('; ')):null,
   missing.length?el('p',{class:'hint'},'⚠️ '+missing.length+' of your links point at something Proxmox no longer shows (removed or renamed guest or storage).'):null,
   el('h2',{},'Nodes and their guests'),...nodeCards,
@@ -404,7 +404,8 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
   fld('Look for new app versions every',opts('set-ver',v.version_interval_seconds??21600,[[3600,'hour'],[10800,'3 hours'],[21600,'6 hours'],[43200,'12 hours'],[86400,'day'],[604800,'week']]),'uses the internet; Proxmox package updates are read every check'),
   fld('Run the test download every',opts('set-spd',v.speed_interval_minutes??60,[[15,'15 minutes'],[60,'hour'],[180,'3 hours'],[360,'6 hours'],[720,'12 hours'],[1440,'day']]),'or on Run checks now'),
   fld('Check disk health every',opts('set-dsk',v.disk_interval_hours??1,[[1,'hour'],[6,'6 hours'],[24,'day']]),'asks every disk on every node through Proxmox, or on Run checks now'),
-  el('button',{class:'primary',onclick:e=>saveSettings({interval_seconds:+val('set-int'),version_interval_seconds:+val('set-ver'),speed_interval_minutes:+val('set-spd'),disk_interval_hours:+val('set-dsk')},e.target)},'Save timing'));timing.id='p-timing';
+  fld('Look for devices on the network every',opts('set-net',v.netmap_interval_hours??6,[[1,'hour'],[6,'6 hours'],[24,'day']]),'one ping to each address, for Map → Network; or press Scan now there'),
+  el('button',{class:'primary',onclick:e=>saveSettings({interval_seconds:+val('set-int'),version_interval_seconds:+val('set-ver'),speed_interval_minutes:+val('set-spd'),disk_interval_hours:+val('set-dsk'),netmap_interval_hours:+val('set-net')},e.target)},'Save timing'));timing.id='p-timing';
  const alerts=panel('🔔 Alerts','How alerts reach you is set under Integrations above.',
   fld('Send alerts',sw('set-al',v.alerts_enabled??true)),
   fld('Alert after a problem is seen',opts('set-after',v.alert_after_runs??2,[[1,'1 check (fastest)'],[2,'2 checks in a row'],[3,'3 checks in a row']])),
@@ -811,6 +812,40 @@ function appsTab(){const box=$('tab-apps'),A=(R.apps&&R.apps.cards)||[];
  const at=R.apps.at?'Checked '+new Date(R.apps.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+' · ':'';
  box.replaceChildren(el('p',{class:'hint',style:'margin:4px 0 0'},at+'A problem on a card also shows under Overview → Needs attention, with its fix.'),
   rich.length?el('div',{class:'apps'},...rich.map(appCard)):'',plain.length?el('div',{class:'apps mini'},...plain.map(appCard)):'')}
+// ---- Network view (1.9.0): the setup as Lab Doctor finds it on the network, grouped by how fast devices answer
+const NETICON={router:'🌐',node:'🖥️',nas:'🗄️',labdoctor:'🩺',printer:'🖨️',app:'📦',device:'📟'};
+const ms=v=>v==null?'':(v<10?v.toFixed(1):Math.round(v))+' ms';
+function netDot(i){if(i.kind==='node'&&R&&R.findings.some(f=>f.id==='node.offline.'+i.name))return 'crit';return i.up?'ok':'crit'}
+function netName(i){return i.name||i.vendor||'Unknown device'}
+function netBox(i){const dot=netDot(i),gs=i.guests||[];
+ const tip=[i.ip,i.vendor,i.mac,i.best!=null?'fastest answer '+ms(i.best):'',i.avg!=null?'now about '+ms(i.avg):'',i.up?'':'not found by the last scan'].filter(Boolean).join(' · ');
+ return el('div',{class:'nbox '+(dot==='crit'?'down':''),title:tip},
+  el('div',{class:'nh'},el('span',{class:'ni','aria-hidden':'true'},NETICON[i.kind]||'📟'),el('span',{class:'nn'},netName(i)),el('span',{class:'dot '+dot,role:'img','aria-label':dot==='crit'?'not answering':'answering'})),
+  el('div',{class:'ns'},[i.ip,i.name&&i.vendor&&i.kind!=='node'?i.vendor:'',i.best!=null&&i.kind!=='labdoctor'?ms(i.best):''].filter(Boolean).join(' · ')),
+  gs.length?el('div',{class:'ng'},...gs.map(g=>el('span',{class:'gchip',title:(g.type==='lxc'?'CT ':'VM ')+g.vmid+(g.ips.length?' · '+g.ips.join(', '):'')+(g.apps.length?' · '+g.apps.join(', '):'')},
+   el('span',{class:'dot '+(g.status==='running'?'ok':'off')}),g.name+((a=>a.length?' · '+a.join(', '):'')(g.apps.filter(x=>x.toLowerCase().replace(/[^a-z0-9]/g,'')!==g.name.toLowerCase().replace(/[^a-z0-9]/g,''))))))):null)}
+function netSmall(i){return el('div',{class:'nrow',title:[i.ip,i.vendor,i.mac].filter(Boolean).join(' · ')},el('span',{class:'dot '+(i.up?'ok':'off')}),el('span',{class:'nn'},netName(i)),el('span',{class:'hint',style:'margin:0'},i.ip+(i.best!=null?' · '+ms(i.best):'')))}
+function netArea(title,hint,items){const big=items.filter(i=>['router','node','nas','labdoctor','printer'].includes(i.kind)||i.name),small=items.filter(i=>!big.includes(i));
+ return el('section',{class:'narea','aria-label':title},el('h3',{},title),hint?el('p',{class:'hint',style:'margin-top:0'},hint):null,
+  big.length?el('div',{class:'nboxes'},...big.map(netBox)):null,
+  small.length?el('details',{class:'nother'},el('summary',{},(big.length?'Other devices':'Devices')+' ('+small.length+')'),...small.map(netSmall)):null)}
+let NETD=null;
+async function netDraw(){const box=$('map-net');if(!box)return;const[ok,d]=await api('/api/netmap');if(!ok){box.replaceChildren(el('div',{class:'empty'},'Network view not available.'));return}NETD=d;
+ const N=d.map,when=d.at?new Date(d.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'';
+ const scanBtn=el('button',{class:'small',disabled:d.scanning?'':null,onclick:async e=>{e.target.disabled=true;const[ok2,r]=await api('/api/netmap/scan',{});if(!ok2){e.target.disabled=false;return toast(r.error&&r.error.includes('log in')?'Log in to Settings first':(r.error||'Failed'))}toast('Scanning… about a minute');setTimeout(netDraw,4000)}},d.scanning?'Scanning…':'🔍 Scan now');
+ const lead=el('p',{class:'hint'},'Your network as Lab Doctor finds it by itself: one ping to each address every '+d.interval_hours+' h, grouped by how fast each device answers. Point at a box for its details. Lab Doctor only reads; it can\'t see cables.');
+ if(d.scanning&&!N)setTimeout(netDraw,5000);
+ if(!N){box.replaceChildren(lead,el('div',{class:'empty'},d.scanning?'Looking at your network… this takes about a minute.':d.error?'Not available: '+d.error:'No scan yet. It runs by itself after the next check, or press Scan now.',' ',scanBtn));return}
+ const A=N.areas,scans=Math.max(0,...[...A.near,...A.far].map(i=>i.scans||0));
+ const path=el('div',{class:'npath','aria-label':'The way to the internet'},el('span',{class:'pchip'},'🌍 Internet'),...N.route.slice().reverse().flatMap(h=>[el('span',{class:'parrow','aria-hidden':'true'},'↓'),el('span',{class:'pchip'},(h.name==='Router'?'🌐 ':'🏢 ')+h.name+' · '+h.ip)]));
+ const L=N.link,live=d.link_live;let link=null;
+ if(L&&A.far.length){const lv=live&&Date.now()/1000-live.at<1800?live:null,bad=lv&&!lv.ok,slow=lv&&(lv.loss>0||(lv.avg||0)>=20);
+  link=el('div',{class:'nlink '+(bad?'crit':slow?'warn':'ok')},el('b',{},'⇅ A slower link joins the two parts'),el('div',{class:'hint',style:'margin:2px 0 0'},'Probably Wi-Fi (a bridge, repeater or mesh). Usually '+ms(L.min)+' to '+ms(L.avg)+(L.loss?' · '+L.loss+'% lost':'')+(lv?' · now '+(lv.ok?ms(lv.avg)+(lv.loss?', '+lv.loss+'% lost':''):'not answering'):'')))}
+ const areas=A.far.length?[netArea('Next to Lab Doctor','Answer fastest: on the same switch or access point as this machine.',A.near),link,netArea('Across the slower link','',A.far)]:[netArea('Your network','',A.near)];
+ const extra=[A.wifi.length?netArea('📶 On Wi-Fi','Uneven answers: phones, tablets, smart-home gadgets.',A.wifi):null,A.quiet.length?netArea('🤫 Seen but silent','On the network, but they don\'t answer ping.',A.quiet):null,
+  A.unknown.length?netArea('Not found on the network','Proxmox knows them, but the scan didn\'t find them.',A.unknown):null].filter(Boolean);
+ box.replaceChildren(lead,el('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px'},scanBtn,el('span',{class:'hint',style:'margin:0'},'Last scan '+when+(N.network?' · '+N.network:'')+(scans?' · grouping from '+scans+' scan'+(scans>1?'s':'')+(scans<3?' (gets surer after a few)':''):''))),
+  N.route.length?path:'',el('div',{class:'nareas'+(A.far.length?' two':'')},...areas.filter(Boolean)),...extra)}
 // ---- Links (1.8.0): every page of the lab as tiles in groups. Found ones first come from Proxmox, Services, the printer and Home Assistant.
 function linkTile(t){const ok=/^https?:\/\//i.test(t.url||''),st=t.state==='up'?'Answering':t.state==='down'?'Not answering':'';
  return el(ok?'a':'div',{class:'ltile'+(t.state==='down'?' down':''),href:ok?t.url:null,target:ok?'_blank':null,rel:ok?'noopener noreferrer':null,title:t.url+(st?' · '+st:'')},

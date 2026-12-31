@@ -17,6 +17,7 @@ from .printer import check_printer
 from .apps import build_cards
 from .disks import cached_disks
 from .links import build_links, check_links
+from .netmap import load_saved as netmap_load, maybe_scan as netmap_scan, probe_link
 
 
 def run_checks():
@@ -115,6 +116,13 @@ def run_checks():
         apps = build_cards(results, service_addresses(pve if pve_ok else None), pve if pve_ok else None, printer_card)
     except Exception as e:
         print("app cards:", e, flush=True)
+    try:
+        if check_on("netmap") and not RUNTIME["one_shot"]:
+            netmap_load(pve if pve_ok else None)
+            netmap_scan(pve if pve_ok else None)          # in the background, when due
+            probe_link()
+    except Exception as e:
+        print("network map:", e, flush=True)
     links = None
     try:
         links = build_links(results, apps, pve if pve_ok else None)
