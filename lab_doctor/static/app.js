@@ -266,11 +266,11 @@ function updates(){const box=$('tab-updates');const vs=R.findings.filter(f=>f.ap
  vs.sort((a,b)=>RANK[a.level]-RANK[b.level]||a.app.localeCompare(b.app));
  const rows=[];for(const f of vs){const n=notes[f.app];
   rows.push(el('tr',{},el('td',{},f.app),el('td',{},f.installed),el('td',{},f.level==='update'?el('span',{class:'tag update'},'⬆ '+f.latest):el('span',{class:'tag ok'},'✓ up to date')),
-   el('td',{style:'white-space:nowrap'},f.link?el('a',{href:f.link,target:'_blank',rel:'noopener'},'notes ↗'):'',' ',
+   el('td',{},el('div',{class:'vacts'},f.link?el('a',{href:f.link,target:'_blank',rel:'noopener'},'notes ↗'):'',
     n?el('button',{class:'small'+(f.level==='update'?' primary':''),onclick:()=>{OPEN_NOTE=OPEN_NOTE===f.app?null:f.app;updates()}},OPEN_NOTE===f.app?'Hide steps':'📝 How to update')
-     :el('button',{class:'small',title:'Add your own update steps for this app',onclick:()=>editNote(f.app)},'+ Steps'))));
+     :el('button',{class:'small',title:'Add your own update steps for this app',onclick:()=>editNote(f.app)},'+ Steps')))));
   if(n&&OPEN_NOTE===f.app)rows.push(el('tr',{},el('td',{colspan:4},noteView(f.app,n))))}
- const t=el('table',{},el('tr',{},el('th',{},'App'),el('th',{},'Installed'),el('th',{},'Latest'),el('th',{},'')),...rows);
+ const t=el('table',{class:'vtab'},el('tr',{},el('th',{},'App'),el('th',{},'Installed'),el('th',{},'Latest'),el('th',{},'')),...rows);
  const iv=every(R.version_interval||21600);
  const parts=[el('h2',{},'Apps'),vs.length?t:el('div',{class:'empty'},'No version data yet (checked every '+iv+').'),el('h2',{},'Proxmox nodes and Lab Doctor itself')];
  parts.push(...(other.length?other.sort((a,b)=>RANK[a.level]-RANK[b.level]).map(f=>f.level==='ok'?el('div',{class:'section'},row(f)):card(f)):[el('div',{class:'empty'},'No package updates waiting on the nodes. ✅')]));
@@ -493,7 +493,7 @@ function watchUpd(){const start=U.current;let n=0,fails=0;const t=setInterval(as
  if(n>60){clearInterval(t);lostBar(true)}},2000)}
 let FIXUI={};
 function fixBox(f){if(!f.fix_label)return null;
- if(!R.fixes_ready)return el('div',{class:'l hint'},'🔧 A one-click fix exists for this. Set up the Proxmox power token in Settings → Integrations to use it.');
+ if(!f.fix_ready)return el('div',{class:'l hint'},'🔧 A one-click fix exists for this. Set up the Proxmox power token in Settings → Integrations to use it.');
  const fs=R.fix_state||{};const live=FIXUI.fid===f.id&&FIXUI.running?FIXUI.prog:(fs.fid===f.id&&(fs.busy||fs.steps&&fs.steps.length)?fs:null);
  const box=el('div',{class:'fixbox'});
  if(live){box.append(el('div',{class:'t'},(live.busy?'⏳ Running: ':live.ok?'✅ ':'❌ ')+(live.label||f.fix_label)),el('ol',{class:'hint'},...(live.steps||[]).map(s=>el('li',{},s.text))));return box}
@@ -507,7 +507,11 @@ async function planFix(id){const[ok,d]=await api('/api/fix/plan/'+encodeURICompo
  FIXUI={fid:id,plan:d};render()}
 async function approveFix(id,btn){btn.disabled=true;const[ok,d]=await api('/api/fix/approve/'+encodeURIComponent(id),{});
  if(!ok){btn.disabled=false;return toast(d.error||'Refused')}FIXUI={fid:id,running:true,prog:{busy:true,steps:[],label:FIXUI.plan.label}};render();pollFix(id)}
-async function pollFix(id){const d=await(await fetch('/api/fix/progress')).json();FIXUI.prog=d;render();
+async function pollFix(id,miss=0){let d=null;try{const r=await fetch('/api/fix/progress');if(r.ok)d=await r.json()}catch(e){}
+ if(!d){if(miss>=150){FIXUI={};render();return toast('Lab Doctor did not come back after 5 minutes - check the machine')}   // 1.10.0: a restart takes the page away for a while
+  const p=FIXUI.prog||{};FIXUI.prog=Object.assign({},p,{busy:true,steps:[...(p.steps||[]).filter(s=>!s.wait),{text:'⏳ Waiting for Lab Doctor to come back…',wait:1}]});render();return setTimeout(()=>pollFix(id,miss+1),2000)}
+ if(miss){toast(d.ok?'✅ '+(d.result||'Back again'):'Lab Doctor is back: '+(d.result||'see the steps'));return setTimeout(()=>location.reload(),2500)}
+ FIXUI.prog=d;render();
  if(d.busy)return setTimeout(()=>pollFix(id),2000);toast(d.ok?'Fix worked':'Fix did not work - see the steps');setTimeout(()=>{FIXUI={};load()},8000)}
 async function dismissF(f,btn){if(!confirm('Dismiss "'+f.title+'"?\n\nIt is hidden and sends no alerts. It comes back by itself if it clears and appears again, or if it becomes critical.'))return;
  btn.disabled=true;const[ok,d]=await api('/api/dismiss',{id:f.id});if(!ok){btn.disabled=false;if(d.error&&d.error.includes('log in')){TAB='settings';location.hash='settings';render();toast('Log in to Settings first, then come back')}else toast(d.error||'Failed');return}toast('Dismissed');load()}
@@ -830,12 +834,15 @@ function netArea(title,hint,items){const big=items.filter(i=>['router','node','n
   big.length?el('div',{class:'nboxes'},...big.map(netBox)):null,
   small.length?el('details',{class:'nother'},el('summary',{},(big.length?'Other devices':'Devices')+' ('+small.length+')'),...small.map(netSmall)):null)}
 let NETD=null;
-async function netDraw(){const box=$('map-net');if(!box)return;const[ok,d]=await api('/api/netmap');if(!ok){box.replaceChildren(el('div',{class:'empty'},'Network view not available.'));return}NETD=d;
+async function netDraw(){const box=$('map-net');if(!box)return;const[ok,d]=await api('/api/netmap');if(!ok){box.replaceChildren(el('div',{class:'empty'},'Network view not available.'));return}NETD=d;if(!LEDIT)LAY=layOf(d);
  const N=d.map,when=d.at?new Date(d.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'';
  const scanBtn=el('button',{class:'small',disabled:d.scanning?'':null,onclick:async e=>{e.target.disabled=true;const[ok2,r]=await api('/api/netmap/scan',{});if(!ok2){e.target.disabled=false;return toast(r.error&&r.error.includes('log in')?'Log in to Settings first':(r.error||'Failed'))}toast('Scanning… about a minute');setTimeout(netDraw,4000)}},d.scanning?'Scanning…':'🔍 Scan now');
- const lead=el('p',{class:'hint'},'Your network as Lab Doctor finds it by itself: one ping to each address every '+d.interval_hours+' h, grouped by how fast each device answers. Point at a box for its details. Lab Doctor only reads; it can\'t see cables.');
+ const lead=el('p',{class:'hint'},'Your network as Lab Doctor finds it by itself: one ping to each address every '+d.interval_hours+' h, grouped by how fast each device answers. Point at a box for its details. Lab Doctor only reads; it can\'t see cables: draw the ones you know under 🏠 Your layout.');
+ const mode=NMODE||((d.layout&&(d.layout.areas||[]).length)?'layout':'found');
+ const seg=el('div',{class:'filters',role:'group','aria-label':'Which picture of the network'},...[['found','🔎 Found by itself'],['layout','🏠 Your layout']].map(([v,t])=>el('button',{class:mode===v?'on':'','aria-pressed':mode===v?'true':'false',onclick:()=>{NMODE=v;try{localStorage.setItem('ld_net_mode',v)}catch(e){}netDraw()}},t)));
+ if(mode==='layout'){box.replaceChildren(seg,el('div',{id:'lay-box'}));layDraw();return}
  if(d.scanning&&!N)setTimeout(netDraw,5000);
- if(!N){box.replaceChildren(lead,el('div',{class:'empty'},d.scanning?'Looking at your network… this takes about a minute.':d.error?'Not available: '+d.error:'No scan yet. It runs by itself after the next check, or press Scan now.',' ',scanBtn));return}
+ if(!N){box.replaceChildren(seg,lead,el('div',{class:'empty'},d.scanning?'Looking at your network… this takes about a minute.':d.error?'Not available: '+d.error:'No scan yet. It runs by itself after the next check, or press Scan now.',' ',scanBtn));return}
  const A=N.areas,scans=Math.max(0,...[...A.near,...A.far].map(i=>i.scans||0));
  const path=el('div',{class:'npath','aria-label':'The way to the internet'},el('span',{class:'pchip'},'🌍 Internet'),...N.route.slice().reverse().flatMap(h=>[el('span',{class:'parrow','aria-hidden':'true'},'↓'),el('span',{class:'pchip'},(h.name==='Router'?'🌐 ':'🏢 ')+h.name+' · '+h.ip)]));
  const L=N.link,live=d.link_live;let link=null;
@@ -844,8 +851,100 @@ async function netDraw(){const box=$('map-net');if(!box)return;const[ok,d]=await
  const areas=A.far.length?[netArea('Next to Lab Doctor','Answer fastest: on the same switch or access point as this machine.',A.near),link,netArea('Across the slower link','',A.far)]:[netArea('Your network','',A.near)];
  const extra=[A.wifi.length?netArea('📶 On Wi-Fi','Uneven answers: phones, tablets, smart-home gadgets.',A.wifi):null,A.quiet.length?netArea('🤫 Seen but silent','On the network, but they don\'t answer ping.',A.quiet):null,
   A.unknown.length?netArea('Not found on the network','Proxmox knows them, but the scan didn\'t find them.',A.unknown):null].filter(Boolean);
- box.replaceChildren(lead,el('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px'},scanBtn,el('span',{class:'hint',style:'margin:0'},'Last scan '+when+(N.network?' · '+N.network:'')+(scans?' · grouping from '+scans+' scan'+(scans>1?'s':'')+(scans<3?' (gets surer after a few)':''):''))),
+ box.replaceChildren(seg,lead,el('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px'},scanBtn,el('span',{class:'hint',style:'margin:0'},'Last scan '+when+(N.network?' · '+N.network:'')+(scans?' · grouping from '+scans+' scan'+(scans>1?'s':'')+(scans<3?' (gets surer after a few)':''):''))),
   N.route.length?path:'',el('div',{class:'nareas'+(A.far.length?' two':'')},...areas.filter(Boolean)),...extra)}
+// ---- Your layout (1.10.0): your own areas or rooms, where each device is, and the cables you know. Colours stay live.
+let NMODE=(()=>{try{return localStorage.getItem('ld_net_mode')||''}catch(e){return ''}})(),LAY=null,LEDIT=false,LSEL=null,LCON=null,LADD=false,LSUP=0,LRO=null;
+const XICON={switch:'🔀',router:'🌐',ap:'📡',device:'📟'},XKIND={switch:'Switch',router:'Router or modem',ap:'Wi-Fi access point',device:'Other device'};
+function layOf(d){const L=(d&&d.layout)||{};return {areas:[...(L.areas||[])],extra:[...(L.extra||[])],place:{...(L.place||{})},names:{...(L.names||{})},cables:[...(L.cables||[])]}}
+function netItems(){const A=(NETD&&NETD.map&&NETD.map.areas)||{};return Object.values(A).flat()}
+function lDev(k){const it=netItems().find(i=>i.key===k),own=LAY.names[k];
+ if(it)return {key:k,name:own||netName(it),icon:NETICON[it.kind]||'📟',dot:netDot(it),item:it,tip:[own&&it.name?it.name:'',it.ip,it.vendor,it.up?'':'not found by the last scan'].filter(Boolean).join(' · ')};
+ const x=k.startsWith('x:')&&LAY.extra.find(e=>'x:'+e.id===k);
+ if(x)return {key:k,name:own||x.name,icon:XICON[x.kind]||'📟',dot:'unk',tip:XKIND[x.kind]+' you added. Lab Doctor can\'t check it.'};
+ return {key:k,name:own||k.replace(/^(mac|ip|node):/,''),icon:'❔',dot:'off',tip:'Not seen by the last scan'}}
+function lKeys(){const ks=[...netItems().map(i=>i.key),...LAY.extra.map(x=>'x:'+x.id)].filter(Boolean);return ks.filter((k,i)=>ks.indexOf(k)===i)}
+function cState(c){const ds=[lDev(c.a).dot,lDev(c.b).dot];return ds.some(x=>x==='crit'||x==='off')?'crit':ds.includes('ok')?'ok':'unk'}
+function lId(){return Math.random().toString(36).slice(2,10)}
+function lChip(k){const d=lDev(k),sel=LSEL===k||(LCON&&(LCON.a===k||LCON.b===k)),down=d.dot==='crit'||d.dot==='off';
+ const c=el('button',{type:'button',class:'lchip'+(sel?' sel':'')+(down?' down':'')+(LEDIT?' edit':''),'data-k':k,title:d.tip,'aria-pressed':LEDIT?(sel?'true':'false'):null,onclick:()=>lTap(k)},
+  el('span',{class:'dot '+(d.dot==='unk'?'off':d.dot),role:'img','aria-label':down?'not answering':d.dot==='ok'?'answering':'not checked'}),el('span',{'aria-hidden':'true'},d.icon),el('span',{class:'lnm'},d.name),
+  d.item&&d.item.guests&&d.item.guests.length?el('span',{class:'lg',title:d.item.guests.map(g=>g.name).join(', ')},'+'+d.item.guests.length):null);
+ if(LEDIT)c.addEventListener('pointerdown',e=>lDragStart(e,k));return c}
+function lDrop(aid){return e=>{if(LEDIT&&LSEL&&!LCON&&!e.target.closest('.lchip,.lact,summary'))lMove(LSEL,aid)}}
+function lArea(a){const keys=Object.keys(LAY.place).filter(k=>LAY.place[k]===a.id);
+ return el('section',{class:'larea'+(LEDIT&&LSEL?' target':''),'data-a':a.id,'aria-label':a.name,onclick:lDrop(a.id)},
+  el('div',{class:'lah'},el('b',{},a.name),el('span',{class:'hint',style:'margin:0'},String(keys.length)),
+   LEDIT?el('span',{class:'lact'},el('button',{class:'small',title:'Rename this area',onclick:()=>lRenameArea(a)},'✎'),el('button',{class:'small',title:'Remove this area',onclick:()=>lDelArea(a)},'✕')):null),
+  el('div',{class:'lchips'},...keys.map(lChip),keys.length?null:el('span',{class:'hint',style:'margin:0'},LEDIT?'Empty: tap a device, then tap here':'Empty')))}
+function lLoose(){const ks=lKeys().filter(k=>!LAY.place[k]);if(!ks.length&&!LEDIT)return null;
+ const d=el('details',{class:'larea loose'+(LEDIT&&LSEL?' target':''),'data-a':'',open:LEDIT||!LAY.areas.length?'':null,onclick:lDrop('')},
+  el('summary',{},'Not placed yet ('+ks.length+')'),el('div',{class:'lchips'},...ks.map(lChip),ks.length?null:el('span',{class:'hint',style:'margin:0'},'Every device has its place.')));
+ d.addEventListener('toggle',()=>lWires());return d}
+function lCables(){const C=LAY.cables;if(!C.length)return null;
+ return el('details',{class:'lcabs',open:LEDIT?'':null},el('summary',{},'🔌 Cables and links you know ('+C.length+')'),
+  ...C.map((c,i)=>{const st=cState(c);return el('div',{class:'nrow'},el('span',{class:'dot '+(st==='unk'?'off':st)}),el('span',{class:'nn'},lDev(c.a).name+(c.kind==='wifi'?' ⇢ ':' ⇄ ')+lDev(c.b).name),
+   el('span',{class:'hint',style:'margin:0'},[c.kind==='wifi'?'Wi-Fi':'cable',c.label].filter(Boolean).join(' · ')),LEDIT?el('button',{class:'small',title:'Remove this cable',onclick:()=>{C.splice(i,1);laySave()}},'✕'):null)}))}
+function lWires(){const wrap=$('lay-wrap');if(!wrap)return;const old=wrap.querySelector('svg.lwires');if(old)old.remove();
+ const r=wrap.getBoundingClientRect(),NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');
+ svg.setAttribute('class','lwires');svg.setAttribute('width',r.width);svg.setAttribute('height',r.height);svg.setAttribute('aria-hidden','true');
+ const box=k=>{const e=wrap.querySelector('.lchip[data-k="'+CSS.escape(k)+'"]');if(!e)return null;const b=e.getBoundingClientRect();if(!b.width||!b.height)return null;return {x:b.left-r.left,y:b.top-r.top,w:b.width,h:b.height}};
+ const edge=(b,tx,ty)=>{const cx=b.x+b.w/2,cy=b.y+b.h/2,dx=tx-cx,dy=ty-cy;if(!dx&&!dy)return [cx,cy];const s=Math.min(dx?(b.w/2)/Math.abs(dx):1e9,dy?(b.h/2)/Math.abs(dy):1e9);return [cx+dx*s,cy+dy*s]};
+ for(const c of LAY.cables){const p=box(c.a),q=box(c.b);if(!p||!q)continue;
+  const [x1,y1]=edge(p,q.x+q.w/2,q.y+q.h/2),[x2,y2]=edge(q,p.x+p.w/2,p.y+p.h/2),st=cState(c);
+  const ln=document.createElementNS(NS,'line');for(const[a,v]of Object.entries({x1,y1,x2,y2}))ln.setAttribute(a,v.toFixed(1));ln.setAttribute('class','lw '+st+(c.kind==='wifi'?' wifi':''));svg.append(ln);
+  for(const[x,y]of[[x1,y1],[x2,y2]]){const o=document.createElementNS(NS,'circle');o.setAttribute('cx',x.toFixed(1));o.setAttribute('cy',y.toFixed(1));o.setAttribute('r','3.5');o.setAttribute('class','le '+st);svg.append(o)}
+  if(c.label&&Math.hypot(x2-x1,y2-y1)>70){const t=document.createElementNS(NS,'text');t.setAttribute('x',((x1+x2)/2).toFixed(1));t.setAttribute('y',((y1+y2)/2-4).toFixed(1));t.setAttribute('class','lt');t.textContent=c.label;svg.append(t)}}
+ wrap.append(svg)}
+function lTap(k){if(Date.now()-LSUP<400)return;const d=lDev(k);
+ if(!LEDIT)return toast(d.name+(d.tip?' · '+d.tip:''));
+ if(LCON){if(LCON.a===k)LCON={a:null};else if(!LCON.a)LCON={a:k};else LCON.b=k;return layDraw()}
+ LSEL=LSEL===k?null:k;layDraw()}
+function lMove(k,aid){if(aid)LAY.place[k]=aid;else delete LAY.place[k];LSEL=null;laySave()}
+function lRenameArea(a){const n=prompt('New name for this area',a.name);if(n==null)return;if(!n.trim())return toast('An area needs a name');a.name=n.trim().slice(0,40);laySave()}
+function lDelArea(a){if(!confirm('Remove the area "'+a.name+'"? Its devices go back to "Not placed yet". The cables stay.'))return;
+ LAY.areas=LAY.areas.filter(x=>x.id!==a.id);for(const k of Object.keys(LAY.place))if(LAY.place[k]===a.id)delete LAY.place[k];laySave()}
+function lDragStart(e,k){if(!LEDIT||LCON||e.button>0)return;const t=e.currentTarget,s={x:e.clientX,y:e.clientY,moved:false,ghost:null};
+ const clean=()=>{t.onpointermove=t.onpointerup=t.onpointercancel=null;if(s.ghost)s.ghost.remove();for(const a of document.querySelectorAll('.larea.over'))a.classList.remove('over')};
+ try{t.setPointerCapture(e.pointerId)}catch(x){}
+ t.onpointermove=ev=>{if(!s.moved&&Math.hypot(ev.clientX-s.x,ev.clientY-s.y)<8)return;
+  if(!s.moved){s.moved=true;s.ghost=t.cloneNode(true);s.ghost.classList.add('ghost');document.body.append(s.ghost)}
+  s.ghost.style.left=(ev.clientX+10)+'px';s.ghost.style.top=(ev.clientY+10)+'px';
+  for(const a of document.querySelectorAll('.larea.over'))a.classList.remove('over');const o=document.elementFromPoint(ev.clientX,ev.clientY),a=o&&o.closest('.larea');if(a)a.classList.add('over')};
+ t.onpointerup=ev=>{const moved=s.moved;clean();if(!moved)return;LSUP=Date.now();const o=document.elementFromPoint(ev.clientX,ev.clientY),a=o&&o.closest('.larea');if(a)lMove(k,a.dataset.a)};
+ t.onpointercancel=clean}
+async function laySave(){const[ok,d]=await api('/api/netmap/layout',{layout:LAY});
+ if(!ok){const login=(d.error||'').includes('log in');toast(login?'Log in to Settings first, then edit again':(d.error||'Not saved'));if(login)LEDIT=false;LAY=layOf(NETD);LSEL=null;LCON=null;return layDraw()}
+ NETD.layout=d.layout;LAY=layOf(NETD);layDraw()}
+function layTools(){if(!LEDIT)return el('div',{class:'ltools'},el('button',{class:'small primary',onclick:()=>{LEDIT=true;LSEL=null;LCON=null;layDraw()}},'✏️ Edit layout'));
+ const T=el('div',{class:'ltools'},el('button',{class:'small',onclick:()=>{const n=prompt('Name of the area or room (for example: Office rack, Living room, Garage)');if(n&&n.trim()){LAY.areas.push({id:lId(),name:n.trim().slice(0,40)});laySave()}}},'＋ Area'),
+  el('button',{class:'small'+(LADD?' on':''),onclick:()=>{LADD=!LADD;LCON=null;layDraw()}},'＋ Device by hand'),
+  el('button',{class:'small'+(LCON?' on':''),'aria-pressed':LCON?'true':'false',onclick:()=>{LCON=LCON?null:{a:null};LSEL=null;LADD=false;layDraw()}},'🔌 Connect two'),
+  el('button',{class:'small primary',style:'margin-left:auto',onclick:()=>{LEDIT=false;LSEL=null;LCON=null;LADD=false;layDraw()}},'✓ Done'));
+ const rows=[T];
+ if(LADD){const nm=el('input',{placeholder:'e.g. 8-port switch, ISP router 2','aria-label':'Name of the device',maxlength:'40',style:'flex:1;min-width:150px'}),kd=el('select',{'aria-label':'What it is'},...Object.entries(XKIND).map(([v,t])=>el('option',{value:v},XICON[v]+' '+t)));
+  rows.push(el('div',{class:'lbar'},el('span',{class:'hint',style:'margin:0;flex-basis:100%'},'For things Lab Doctor can\'t find by itself: a simple switch, a modem, a second router…'),nm,kd,
+   el('button',{class:'small primary',onclick:()=>{if(!nm.value.trim())return toast('Give it a name');LAY.extra.push({id:lId(),name:nm.value.trim().slice(0,40),kind:kd.value});LADD=false;laySave()}},'Add'),el('button',{class:'small',onclick:()=>{LADD=false;layDraw()}},'Cancel')))}
+ if(LCON&&LCON.a&&LCON.b){const lb=el('input',{placeholder:'optional: port 3, blue cable…','aria-label':'Note for this cable',maxlength:'30',style:'flex:1;min-width:140px'}),kd=el('select',{'aria-label':'Kind of link'},el('option',{value:'cable'},'🔌 Cable'),el('option',{value:'wifi'},'📶 Wi-Fi'));
+  rows.push(el('div',{class:'lbar'},el('b',{style:'flex-basis:100%'},lDev(LCON.a).name+' ⇄ '+lDev(LCON.b).name),lb,kd,
+   el('button',{class:'small primary',onclick:()=>{LAY.cables.push({a:LCON.a,b:LCON.b,label:lb.value.trim().slice(0,30),kind:kd.value});LCON={a:null};laySave()}},'Add cable'),el('button',{class:'small',onclick:()=>{LCON={a:null};layDraw()}},'Cancel')))}
+ else if(LCON)rows.push(el('div',{class:'lbar hint'},LCON.a?'Now tap the device at the other end of the cable.':'Tap the device at one end of a cable.'));
+ else if(LSEL){const d=lDev(LSEL),x=LSEL.startsWith('x:');
+  rows.push(el('div',{class:'lbar'},el('span',{style:'flex-basis:100%'},el('b',{},d.name),' selected. Tap an area to move it there, or drag it.'),
+   el('button',{class:'small',onclick:()=>{const n=prompt('Your name for this device (empty: back to the name Lab Doctor found)',LAY.names[LSEL]||d.name);if(n==null)return;if(n.trim())LAY.names[LSEL]=n.trim().slice(0,40);else delete LAY.names[LSEL];laySave()}},'✎ Rename'),
+   LAY.place[LSEL]?el('button',{class:'small',onclick:()=>lMove(LSEL,'')},'Take out of its area'):null,
+   x?el('button',{class:'small',onclick:()=>{if(!confirm('Remove "'+d.name+'" and its cables?'))return;const k=LSEL;LAY.extra=LAY.extra.filter(e=>'x:'+e.id!==k);delete LAY.place[k];delete LAY.names[k];LAY.cables=LAY.cables.filter(c=>c.a!==k&&c.b!==k);LSEL=null;laySave()}},'Remove'):null,
+   el('button',{class:'small',onclick:()=>{LSEL=null;layDraw()}},'Cancel')))}
+ else rows.push(el('div',{class:'lbar hint'},'Tap a device to select it, then tap an area to put it there (or drag it). Changes are saved at once and written in the audit log.'));
+ return el('div',{},...rows)}
+function layDraw(){const box=$('lay-box');if(!box)return;if(!LAY)LAY=layOf(NETD);
+ const empty=!LAY.areas.length&&!LAY.cables.length&&!LEDIT;
+ box.replaceChildren(layTools(),
+  empty?el('div',{class:'empty'},'Make your own picture of the lab: add areas or rooms, put each device in its place and draw the cables you know. Lab Doctor keeps the colours live. Press Edit layout to start.'):'',
+  el('p',{class:'hint',style:'margin:6px 0'},'Green: answers · red: not answering · grey: added by you, Lab Doctor can\'t check it. A cable turns red when a device at either end stops answering; a dashed line is Wi-Fi.'),
+  el('div',{id:'lay-wrap',class:'lwrap'},el('div',{class:'lgrid'},...LAY.areas.map(lArea)),lLoose()),lCables()||'');
+ if(window.ResizeObserver){if(LRO)LRO.disconnect();LRO=new ResizeObserver(()=>lWires());LRO.observe($('lay-wrap'))}
+ requestAnimationFrame(lWires)}
 // ---- Links (1.8.0): every page of the lab as tiles in groups. Found ones first come from Proxmox, Services, the printer and Home Assistant.
 function linkTile(t){const ok=/^https?:\/\//i.test(t.url||''),st=t.state==='up'?'Answering':t.state==='down'?'Not answering':'';
  return el(ok?'a':'div',{class:'ltile'+(t.state==='down'?' down':''),href:ok?t.url:null,target:ok?'_blank':null,rel:ok?'noopener noreferrer':null,title:t.url+(st?' · '+st:'')},

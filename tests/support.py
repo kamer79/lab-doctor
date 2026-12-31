@@ -32,7 +32,7 @@ def program_copy():
     global _COPY
     if _COPY is None:
         _COPY = tempfile.mkdtemp(prefix="ld-test-")
-        for item in ("labdoctor.py", "lab_doctor", "assets", "UPDATE_FILES", "CHANGELOG.md", "set-secret.sh"):
+        for item in ("labdoctor.py", "lab_doctor", "assets", "UPDATE_FILES", "CHANGELOG.md", "set-secret.sh", "allow-restart.sh"):
             src = os.path.join(ROOT, item)
             if os.path.isdir(src):
                 shutil.copytree(src, os.path.join(_COPY, item), ignore=shutil.ignore_patterns("__pycache__"))
@@ -49,11 +49,13 @@ def ld():
         folder = program_copy()
         sys.path.insert(0, folder)
         names = ["core", "security", "collectors", "backuplog", "depmap", "rootcause", "diagnostics", "intelligence", "remediation", "incidents",
-                 "integrations", "checkpoints", "updater", "settings", "runner", "wizard", "web", "metrics", "printer", "apps", "history", "disks", "links", "netmap"]
+                 "integrations", "checkpoints", "updater", "settings", "runner", "wizard", "web", "metrics", "printer", "apps", "history", "disks", "links", "netmap", "restart"]
         mods = {n: importlib.import_module(f"lab_doctor.{n}") for n in names}
         assert mods["core"].BASE == folder, "tests must never run against a real install"
         assert mods["core"].DATA_DIR == folder, "tests must never write to a real data folder"
         mods["netmap"].PING = lambda args: ""          # tests never ping the real network
+        mods["restart"].RUN = lambda cmd: (1, "tests never restart a machine")
+        mods["restart"].IS_ROOT = lambda: False
         _MODS = type("LD", (), mods)
     return _MODS
 
@@ -71,7 +73,7 @@ def reset(extra_config=None):
     l.scenario = default_scenario()
     l.calls.clear()
     l.alerts.clear()
-    for f in ("alerts.json", "dismissed.json", "maintenance.json", "events.log", "pve_pins.json", "incidents.json", "backup_logs.json", "disk_state.json", "network_map.json"):
+    for f in ("alerts.json", "dismissed.json", "maintenance.json", "events.log", "pve_pins.json", "incidents.json", "backup_logs.json", "disk_state.json", "network_map.json", "restart_pending.json"):
         try:
             os.remove(os.path.join(folder, f))
         except OSError:

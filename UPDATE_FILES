@@ -1,6 +1,7 @@
 # Program files an update installs (anything not listed here is left alone).
 labdoctor.py
 set-secret.sh
+allow-restart.sh
 labdoctor.service
 README.md
 INSTALL.md

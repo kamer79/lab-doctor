@@ -17,7 +17,7 @@ from .core import BASE, BIND_PROBLEM, CATEGORIES, CFG, FORCE_REFRESH, LOCK, RUNT
 from .security import SESSIONS, SESSION_HOURS, TLS_PROBLEM, ca_pem, cert_info, check_password, ensure_page_cert, hash_password, login_attempt, login_ok, page_tls_context, remove_secret, trust_pin
 from .diagnostics import ensure_report_token, installer_script, node_report_status, save_node_report
 from .intelligence import ai_cfg, ai_summary_for, ai_worker, build_prompt
-from .remediation import APPROVALS, APPROVE_PAGE, FIX_STATE, approval, fix_plan, fixes_ready, list_approvals, revoke_approvals, start_fix
+from .remediation import APPROVALS, APPROVE_PAGE, FIX_STATE, approval, fix_plan, fix_ready, fixes_ready, list_approvals, restart_followup, revoke_approvals, start_fix
 from .incidents import apply_maintenance, dismiss, end_maint, load_maint, maint_label, start_maint, undismiss
 from .integrations import heartbeat_loop, send_alert
 from .checkpoints import checkpoint_loop, compare as compare_checkpoint, enabled as checkpoints_enabled, last_checkpoint
@@ -25,7 +25,7 @@ from .updater import UPDATE_STATE, install_update, latest_release, restart_self,
 from .metrics import dashboard
 from .disks import disk_view
 from .netmap import maybe_scan as netmap_scan, view as netmap_view
-from .settings import INT_BY_ID, INT_TESTS, accept_disk, apply_settings, forget_disk, save_config, settings_view, test_integration
+from .settings import INT_BY_ID, INT_TESTS, accept_disk, apply_settings, forget_disk, save_config, save_layout, settings_view, test_integration
 from .depmap import current as map_current
 from .history import chart_item, read as read_history
 from .rootcause import map_health, recent_incidents
@@ -90,6 +90,7 @@ def report():
         p = fix_plan(f["id"])
         if p:
             f["fix_label"] = p["label"]
+            f["fix_ready"] = fix_ready(f["id"])
         if f["level"] in ("warn", "crit"):
             item = chart_item(f, m)
             if item:
@@ -492,6 +493,14 @@ class Handler(BaseHTTPRequestHandler):
                 audit("netmap.scan", title="Network scan started from the page", by=self.client_address[0])
             self._json(200, {"ok": True, "started": started})
             return
+        if self.path == "/api/netmap/layout":
+            if not self._authed():
+                return
+            try:
+                self._json(200, {"ok": True, "layout": save_layout(self._body(400_000).get("layout"), self.client_address[0])})
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
+            return
         if self.path in ("/api/disks/accept", "/api/disks/forget"):
             if not self._authed():
                 return
@@ -713,6 +722,10 @@ def main():
         return
     ensure_report_token()
     update_startup_guard()
+    try:
+        restart_followup()               # 1.10.0: did the restart asked from the page really happen?
+    except Exception as e:
+        print("restart follow-up:", scrub(e), flush=True)
     threading.Thread(target=ai_worker, daemon=True).start()
     threading.Thread(target=scheduler, daemon=True).start()
     threading.Thread(target=heartbeat_loop, daemon=True).start()

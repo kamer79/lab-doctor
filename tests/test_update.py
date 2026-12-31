@@ -16,7 +16,7 @@ import unittest
 from support import ROOT, ld, program_copy, reset
 
 NEXT, LATER = "99.0.1", "99.0.2"      # test releases, always newer than the real version
-PROGRAM = ["labdoctor.py", "lab_doctor", "UPDATE_FILES", "assets", "CHANGELOG.md", "set-secret.sh"]
+PROGRAM = ["labdoctor.py", "lab_doctor", "UPDATE_FILES", "assets", "CHANGELOG.md", "set-secret.sh", "allow-restart.sh"]
 
 
 def release(version, mutate=None, root=ROOT):

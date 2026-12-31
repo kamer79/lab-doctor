@@ -24,7 +24,7 @@ jobs:
       - name: Lint shell scripts
         run: |
           command -v shellcheck || sudo apt-get install -y -q shellcheck
-          shellcheck install.sh set-secret.sh
+          shellcheck install.sh set-secret.sh allow-restart.sh
       - name: Check the page's JavaScript for syntax errors
         run: node --check lab_doctor/static/app.js
       - name: Start-up test

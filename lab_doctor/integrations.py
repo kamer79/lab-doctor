@@ -7,7 +7,7 @@ import urllib.parse
 import urllib.request
 
 from .core import CFG, RUNTIME, SECRETS, STATE, audit, page_url, load_alert_state, log_event, save_alert_state, save_secret, scrub
-from .remediation import FIX_REGISTRY, fix_plan, fixes_ready, new_approval
+from .remediation import FIX_REGISTRY, fix_plan, fix_ready, new_approval
 from .incidents import active_maint, maint_covers
 
 
@@ -181,8 +181,8 @@ def process_alerts(results):
             title = f"{len(new_problems)} homelab problems"
             message = "\n".join(f"• {f['title']}" + (f" ({len(f['affects'])} affected)" if f.get("affects") else "")
                                 for f in new_problems)
-        fixable = [f for f in new_problems if f["id"] in FIX_REGISTRY]
-        if fixable and fixes_ready() and CFG.get("fix_phone_approval", True):
+        fixable = [f for f in new_problems if f["id"] in FIX_REGISTRY and fix_ready(f["id"])]
+        if fixable and CFG.get("fix_phone_approval", True):
             approve_url = new_approval(fixable[0]["id"])
             message = (message + "\n\n" if len(new_problems) > 1 else "") + \
                 f"🔧 One-click fix available: {fix_plan(fixable[0]['id'])['label']}."

@@ -10,6 +10,7 @@ from .core import CFG, SECRETS, audit, log_event, page_url, scrub
 from .security import PVE_OPENER
 from .collectors import PVE
 from .rootcause import note_fix, record_verification, services_of, verify_fix
+from . import restart as rs
 
 VERIFY_WAITS = (3, 20, 45, 90, 180)       # seconds between checks after a fix: about 6 minutes in all
 
@@ -39,8 +40,19 @@ FIX_COOLDOWN = 600
 APPROVAL_MINUTES = 15
 
 
+RESTART_WAIT = 180      # seconds: if the machine is still up after this, the restart didn't happen
+
+
 def fixes_ready():
     return bool(SECRETS.get("PVE_POWER_TOKEN_ID") and SECRETS.get("PVE_POWER_TOKEN_SECRET"))
+
+
+def fix_ready(fid):
+    """This fix can run: most need the power token; restarting Lab Doctor's own machine through the system doesn't."""
+    r = FIX_REGISTRY.get(fid) or {}
+    if r.get("recipe") == "host.restart" and r.get("how") == "system":
+        return True
+    return fixes_ready()
 
 
 def fix_plan(fid):
@@ -55,6 +67,18 @@ def fix_plan(fid):
                           "Wait for Proxmox to report the start finished (up to 2 minutes)",
                           "Check it is running, then run all checks again"],
                 "where": f"Proxmox node {r['node']}", "affects": f"Only {what}. Nothing is changed in its settings."}
+    if r["recipe"] == "host.restart":
+        tie = rs.qdevice_here()
+        guest = r.get("how") == "guest"
+        what = f"{'container' if r.get('kind') == 'lxc' else 'VM'} {r.get('vmid')} {r.get('name', '')}".strip() if guest else ""
+        return {"fid": fid, "recipe": r["recipe"], "label": f"Restart this machine ({what})" if guest else "Restart this machine",
+                "steps": ["Check again that a restart is still needed" + (" and that the cluster keeps enough votes without this tie-breaker" if tie else ""),
+                          "Write a note, so Lab Doctor can confirm the restart when it starts again",
+                          (f"Ask Proxmox to restart {what} (power token)" if guest else "Ask the system to restart (systemctl reboot)"),
+                          "Lab Doctor is off for about 2 minutes, then this page reconnects by itself"],
+                "where": f"Proxmox node {r.get('node')}" if guest else "The machine Lab Doctor runs on",
+                "affects": "Lab Doctor stops for about 2 minutes and starts again by itself." +
+                           (" This machine is also the cluster's tie-breaker: the cluster keeps running on its nodes meanwhile." if tie else "")}
     return None
 
 
@@ -121,7 +145,10 @@ def run_fix(fid, who, via):
             now = PVE().get(f"/nodes/{node}/{kind}/{vmid}/status/current").get("status")
             ok = now == "running"
             result = "Started and running." if ok else f"Proxmox started it but it is now '{now}' - it may be crashing; check its log."
+        elif r["recipe"] == "host.restart":
+            result = _restart(r, plan, fid, who)
     except Exception as e:
+        rs.clear()
         result = scrub(e)
     finally:
         _fix_step(("✓ " if ok else "✗ ") + result)
@@ -135,6 +162,48 @@ def run_fix(fid, who, via):
         else:
             FIX_STATE.update(busy=False, ok=False, result=result)
             threading.Thread(target=run_checks, daemon=True).start()
+
+
+def _restart(r, plan, fid, who):
+    """Returns only when the restart did not happen (as a text); when it does, Lab Doctor simply stops here."""
+    _fix_step(plan["steps"][0])
+    if rs.qdevice_here():
+        try:
+            safe, text = rs.votes_after(PVE().get("/cluster/status"))
+        except Exception as e:
+            return f"Not restarted: couldn't check the cluster's votes ({scrub(e)})"
+        if not safe:
+            return f"Not restarted: {text}. Bring the other nodes back first."
+    _fix_step(plan["steps"][1])
+    rs.mark({"at": time.time(), "by": who, "fid": fid, "label": plan["label"]})
+    _fix_step(plan["steps"][2])
+    if r.get("how") == "guest":
+        pve_power_post(f"/nodes/{r['node']}/{r['kind']}/{int(r['vmid'])}/status/reboot")
+    else:
+        code, out = rs.RUN(["systemctl", "reboot"])
+        if code != 0:
+            rs.clear()
+            return "The system refused the restart: " + (scrub(out)[:200] or f"exit code {code}") + \
+                ". Run allow-restart.sh once as root (see the notice)."
+    audit("host.restart", title="Restart of this machine requested", finding=fid, by=who, how=r.get("how"))
+    _fix_step(plan["steps"][3])
+    time.sleep(RESTART_WAIT)
+    rs.clear()
+    return f"Asked for a restart, but the machine is still running after {RESTART_WAIT // 60} minutes. Restart it by hand."
+
+
+def restart_followup():
+    """At start-up: report whether the restart Lab Doctor asked for really happened."""
+    got = rs.after_start()
+    if not got:
+        return None
+    ok, text, info = got
+    fid = info.get("fid", "ver.host.restart")
+    FIX_STATE.update(busy=False, fid=fid, ok=ok, result=text, label=info.get("label", "Restart this machine"), at=time.time(),
+                     steps=[{"t": time.time(), "text": ("✓ " if ok else "✗ ") + text}])
+    note_fix(fid, ("✓ " if ok else "✗ ") + text)
+    log_event("FIX-OK" if ok else "FIX-FAILED", {"level": "info", "title": text})
+    return ok
 
 
 def verify_after_fix(fid, label, started, who, run_checks):
@@ -164,10 +233,10 @@ def verify_after_fix(fid, label, started, who, run_checks):
 
 def start_fix(fid, who, via):
     """Validate and start a fix in the background. Returns an error text or None."""
-    if not fixes_ready():
-        return "One-click fixes are not set up (Settings → Integrations → Proxmox power token)"
     if fid not in FIX_REGISTRY:
         return "This problem is no longer in the latest check - nothing to fix"
+    if not fix_ready(fid):
+        return "One-click fixes are not set up (Settings → Integrations → Proxmox power token)"
     with FIX_LOCK:
         if FIX_STATE["busy"]:
             return "Another fix is running - wait for it to finish"

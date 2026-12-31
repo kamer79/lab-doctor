@@ -22,6 +22,7 @@ and builds a password-free report ("Generate prompt") to paste into an outside A
 | Approved action | What it changes | Needs |
 |---|---|---|
 | One-click fix: start a stopped guest | Starts that one VM or container | Settings password or a one-time phone link; power-only Proxmox token |
+| Restart Lab Doctor's own machine (after an update) | Restarts the machine Lab Doctor runs on | Settings password; power-only Proxmox token (Lab Doctor in a guest) or a one-time `allow-restart.sh` as root (its own machine) |
 | Settings | Lab Doctor's own config and keys | Settings password |
 | Dismiss, maintenance mode | What Lab Doctor alerts about | Settings password |
 | Update, roll back | Lab Doctor's own program files | Settings password |
@@ -111,6 +112,7 @@ Alerts are debounced: a problem must last 2 checks, the all-clear needs 2 clean 
 | `install.sh` | The installer (see Quick start) |
 | `config.json` | **Not in the repo.** Your addresses, thresholds and services (no secrets), written by the setup wizard and Settings. `config.example.json` shows the format |
 | `set-secret.sh` | Stores one secret on the host, typed hidden: `proxmox`, `sonarr`, `radarr`, `prowlarr`, `qbittorrent`, `github`, `telegram`, `heartbeat` |
+| `allow-restart.sh` | Optional, run once as root: lets Lab Doctor restart its own machine from the page (nothing else). `--remove` takes it away |
 | `labdoctor.service` | systemd user service |
 | `assets/` | Lab Next Door logo |
 | `INSTALL.md` | Full installation guide and troubleshooting from real cases |
@@ -140,6 +142,7 @@ Standard library only, one install, one service. Each module only uses the ones 
 | `wizard` | The first-run setup wizard (reads Proxmox only) |
 | `intelligence` | Built-in AI (optional) and the outside-AI prompt |
 | `remediation` | One-click fixes and phone approval links |
+| `restart` | Restarting Lab Doctor's own machine: which way, the cluster-vote check, the check after the restart |
 | `incidents` | Dismissed problems and maintenance windows |
 | `integrations` | Alerts out: Home Assistant, Telegram, heartbeat |
 | `updater` | Download, test, install, roll back |
@@ -233,10 +236,9 @@ Any earlier release can be restored from its tag.
 - [x] 1.7.0 · Tidier code: the page moved out of `web.py` into its own files, and your data can live in its own folder with `LABDOCTOR_DATA_DIR` (needed for the platforms below)
 - [x] 1.8.0 · 🔗 Links tab (found pages plus your own, with Watch this), container disk nearly full, "I know, it's needed" for USB sticks whose health can't be read, Created by and links on the page
 - [x] 1.9.0 · Map → 🌐 Network: your setup found on the network by itself (a ping to each address every few hours), grouped by how fast devices answer (next to Lab Doctor, across a slower link such as Wi-Fi, on Wi-Fi), with the way to the internet and the link measured live
-- [ ] 1.10.0 · Map → your own layout: name areas (rooms, rack), drag devices into them and draw the cables you know, still coloured live
+- [x] 1.10.0 · Map → your own layout: name areas (rooms, rack), put devices in them (tap or drag) and draw the cables you know, still coloured live; Restart this machine from the page after an update
 - [ ] 2.0 · More platforms. Lab Doctor itself on a Debian machine or Proxmox container (best, as it sits outside what it watches), Docker, a Home Assistant add-on or Windows; Android, iOS and Windows as viewers of the page and its alerts
-- [ ] Visual map, step 2: an optional "Find devices on my network" scan, so you can name and add the other devices (Wi-Fi access points, printers, phones…) (to be decided after step 1)
-- [ ] Visual map, step 3: your own map: real cable links read from a managed switch or router where they allow it, plus your own layout, names and notes (to be decided after step 1)
+- [ ] Map: real cable links read from a managed switch or router where it allows it (SNMP / LLDP), next to your own layout
 - [ ] `catalog.json` of known apps and `playbooks/` of known failures that the community can extend
 - [ ] Built-in AI: keeps rewriting problems in plain words; judged on real incidents before it is called ready. Diagnosis stays rule-based; AI explains, never invents a fix
 - [ ] Update guides: the setup wizard asks once how each app was installed (community script, Docker, Home Assistant add-on, other); the Updates tab then shows the matching steps with copy buttons. Guides ship inside each release (checked by the tests), never fetched live; your own notes still come first

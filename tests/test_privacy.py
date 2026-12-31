@@ -25,6 +25,17 @@ HOME_IP = re.compile(r"\b192\.168\.\d{1,3}\.\d{1,3}\b")
 ALLOWED_IPS = {"192.168.0.0"}                       # a network range (the HTTPS CA's limits), not an address
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 ALLOWED_EMAILS = {"noreply@anthropic.com"}
+# 1.10.0: a full network-card address (MAC) copied from a real network is as private as an IP. Examples must look
+# made up: "00:00" in the device half, the last three pairs (BC:24:11:00:00:01), or be one of the few listed here.
+MAC = re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b")
+ALLOWED_MACS = {"00:12:34:56:78:9a"}
+
+
+def real_looking_mac(m):
+    m = m.lower().replace("-", ":")
+    return "00:00" not in m[9:] and m not in ALLOWED_MACS
+
+
 WORD = re.compile(r"[a-z0-9][a-z0-9.-]*[a-z0-9]|[a-z0-9]")
 
 
@@ -62,6 +73,9 @@ class Privacy(unittest.TestCase):
                 for ip in HOME_IP.findall(line):
                     if ip not in ALLOWED_IPS:
                         found.append(f"{f}:{n}: home-network address {ip} (use 192.0.2.x in examples)")
+                for m in MAC.findall(line):
+                    if real_looking_mac(m):
+                        found.append(f"{f}:{n}: network-card address {m} (use a made-up one such as BC:24:11:00:00:01)")
                 for m in EMAIL.finditer(line):
                     if m.group(0).lower() not in ALLOWED_EMAILS:
                         found.append(f"{f}:{n}: email address")
@@ -74,6 +88,9 @@ class Privacy(unittest.TestCase):
         self.assertTrue(names_private("Node ZZnode on zznode-backup.lan", {"zznode"}))
         self.assertFalse(names_private("Proxmox node pve1", {"zznode"}))
         self.assertTrue(HOME_IP.search("open http://" + "192.168." + "1.20:8443"))
+        self.assertTrue(real_looking_mac("00:00:C0:" + "09:06:7f"))          # copied from a real network: caught
+        self.assertFalse(real_looking_mac("00:00:c0:00:00:02"))
+        self.assertFalse(real_looking_mac("bc:24:11:00:00:65"))
         self.assertTrue(EMAIL.search("write to someone" + "@" + "example.org"))
 
 

@@ -54,7 +54,8 @@ class Server(unittest.TestCase):
             self.assertEqual(c.call(path)[0], 401, path)
         for path in ("/run", "/test-alert", "/test-telegram", "/api/dismiss", "/api/maintenance/start",
                      "/api/update/install", "/api/fix/approve/guest.stopped.102", "/api/integration/proxmox/remove",
-                     "/api/wizard/fingerprint", "/api/wizard/proxmox", "/api/wizard/network", "/api/wizard/done"):
+                     "/api/wizard/fingerprint", "/api/wizard/proxmox", "/api/wizard/network", "/api/wizard/done",
+                     "/api/netmap/layout", "/api/netmap/scan"):
             self.assertEqual(c.call(path, {})[0], 401, path)
         self.assertEqual(c.call("/")[0], 200, "the page shell itself loads (it shows the login)")
 
@@ -90,6 +91,22 @@ class Server(unittest.TestCase):
         d = json.loads(body) if isinstance(body, (str, bytes)) else body
         for k in ("nodes", "guests", "services", "links", "changes", "health"):
             self.assertIn(k, d)
+
+    def test_layout_saved_after_login(self):
+        """1.10.0: your own network layout is saved only after login, checked, and comes back with the map."""
+        c = Client(self.base)
+        c.call("/api/login", {"password": PASSWORD})
+        lay = {"areas": [{"id": "rack", "name": "Office rack"}], "extra": [{"id": "sw1", "name": "8-port switch", "kind": "switch"}],
+               "place": {"x:sw1": "rack", "me": "rack"}, "names": {}, "cables": [{"a": "me", "b": "x:sw1", "label": "port 2"}]}
+        code, body = c.call("/api/netmap/layout", {"layout": lay})[:2]
+        self.assertEqual(code, 200, body)
+        d = json.loads(body) if isinstance(body, (str, bytes)) else body
+        self.assertEqual(d["layout"]["cables"][0]["kind"], "cable")
+        got = c.call("/api/netmap")[1]
+        got = json.loads(got) if isinstance(got, (str, bytes)) else got
+        self.assertEqual(got["layout"]["areas"], [{"id": "rack", "name": "Office rack"}])
+        lay["cables"].append({"a": "me", "b": "x:nothere"})
+        self.assertEqual(c.call("/api/netmap/layout", {"layout": lay})[0], 400)
 
     def test_other_websites_are_refused(self):
         c = Client(self.base)

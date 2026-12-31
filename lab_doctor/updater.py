@@ -18,7 +18,7 @@ from .intelligence import ai_stop
 
 # Lab Doctor updates only itself, only after a click in Settings, and only to a release from its
 # own GitHub repo. Your config, keys, history, audit log and AI files are never replaced.
-UPDATE_FILES = ["labdoctor.py", "set-secret.sh", "labdoctor.service", "README.md", "INSTALL.md", "CHANGELOG.md",
+UPDATE_FILES = ["labdoctor.py", "set-secret.sh", "allow-restart.sh", "labdoctor.service", "README.md", "INSTALL.md", "CHANGELOG.md",
                 "LICENSE", "assets", "reporter", "lab_doctor"]
 
 

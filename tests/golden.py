@@ -19,7 +19,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakelab import FakeLab, write_site  # noqa: E402
 
-PROGRAM = ["labdoctor.py", "lab_doctor", "assets", "set-secret.sh", "UPDATE_FILES", "CHANGELOG.md"]
+PROGRAM = ["labdoctor.py", "lab_doctor", "assets", "set-secret.sh", "allow-restart.sh", "UPDATE_FILES", "CHANGELOG.md"]
 PASSWORD = "correct-horse-battery"
 
 

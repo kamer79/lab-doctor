@@ -20,6 +20,7 @@ from .updater import restart_self
 from .printer import printer_cfg, read_printer
 from .links import ICONS, clean_links
 from .disks import ACCEPTABLE, CACHE as DISK_CACHE
+from .netmap import clean_layout
 
 
 # The Settings tab changes only Lab Doctor's own setup (config.json and secrets.env).
@@ -144,6 +145,18 @@ def save_config(new):
         json.dump(new, f, indent=2, ensure_ascii=False)
     os.replace(path + ".new", path)
     replace_dict(CFG, dict(new))
+
+
+def save_layout(value, who):
+    """1.10.0: your own layout of the network (areas, where devices are, the cables you know)."""
+    layout = clean_layout(value)
+    old = CFG.get("net_layout") or {}
+    new = json.loads(json.dumps(CFG))
+    new["net_layout"] = dict(layout, at=int(datetime.datetime.now().timestamp()))
+    save_config(new)
+    audit("netmap.layout", title="Network layout changed", by=who, areas=len(layout["areas"]), cables=len(layout["cables"]),
+          devices_placed=len(layout["place"]), was_areas=len(old.get("areas", [])), was_cables=len(old.get("cables", [])))
+    return new["net_layout"]
 
 
 def accept_disk(key, reason, who):

@@ -210,6 +210,8 @@ class FakeLab:
                         if g["vmid"] == int(parts[3]):
                             g["status"] = "running"
                     return self._send(200, f"UPID:{parts[1]}:00001:start:{parts[3]}:root@pam!labdoctor-fix:")
+                if len(parts) == 6 and parts[4:] == ["status", "reboot"]:          # 1.10.0: restart Lab Doctor's own guest
+                    return self._send(200, f"UPID:{parts[1]}:00002:reboot:{parts[3]}:root@pam!labdoctor-fix:")
                 return self._send(404, None)
         return H
 

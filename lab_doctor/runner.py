@@ -1,7 +1,8 @@
 """One check run: calls every check, applies dismissals and maintenance, then alerts."""
+import os
 import time
 
-from .core import BIND_PROBLEM, CFG, FORCE_REFRESH, LEVELS, LOCK, RUNTIME, SECRETS, STATE, finding, load_secrets, log_event, replace_dict, scrub
+from .core import BASE, BIND_PROBLEM, CFG, FORCE_REFRESH, LEVELS, LOCK, RUNTIME, SECRETS, STATE, finding, load_secrets, log_event, replace_dict, scrub
 from .security import PIN_CHANGED, TLS_PROBLEM
 from .collectors import PVE, service_addresses
 from .depmap import refresh as refresh_map
@@ -17,7 +18,9 @@ from .printer import check_printer
 from .apps import build_cards
 from .disks import cached_disks
 from .links import build_links, check_links
-from .netmap import load_saved as netmap_load, maybe_scan as netmap_scan, probe_link
+from .netmap import load_saved as netmap_load, maybe_scan as netmap_scan, own_address, probe_link
+from .depmap import current as map_now
+from . import restart as restart_mod
 
 
 def run_checks():
@@ -140,6 +143,18 @@ def run_checks():
         results.append(finding(f"cluster.cert.{host}", "crit", f"Proxmox certificate of {host} changed - Lab Doctor stopped sending its keys there",
                                cause="The node's certificate was renewed or replaced, or something on the network is pretending to be the node.",
                                fix="If you renewed or replaced the certificate: Settings → Integrations → Proxmox → Trust new certificate. If you didn't, check the network before trusting it."))
+    for f in results:
+        if f["id"] == "ver.host.restart":                 # 1.10.0: a Restart button when Lab Doctor may restart its machine
+            try:
+                act, why = restart_mod.action(pve if pve_ok else None, map_now().get("guests", []), own_address(),
+                                              bool(SECRETS.get("PVE_POWER_TOKEN_ID") and SECRETS.get("PVE_POWER_TOKEN_SECRET")))
+            except Exception as e:
+                act, why = None, scrub(e)
+            if act:
+                f["_action"] = act
+            elif why == "permission":
+                f["fix"] += (" To restart it from this page instead: as root, run once  sh " + os.path.join(BASE, "allow-restart.sh") +
+                             "  (it allows restarting and nothing else). A Restart button then appears here.")
     registry = {f["id"]: f.pop("_action") for f in results if f.get("_action")}
     replace_dict(FIX_REGISTRY, registry)
     results = [{k: scrub(v) for k, v in f.items()} for f in results]

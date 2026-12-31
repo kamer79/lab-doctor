@@ -311,14 +311,15 @@ def build_view(state, pve=None):
                               for g in sorted(by_node.get(node, []), key=lambda g: g["vmid"])]
         if ip == me:
             item.update(name="Lab Doctor (this machine)", kind="labdoctor")
+        item["key"] = device_key(item)
         areas[d.get("area") if d.get("area") in areas else "unknown"].append(item)
     for n in m.get("nodes", []):                          # a node Proxmox knows but the scan didn't find
         if n["name"] not in nodes_placed:
-            areas["unknown"].append({"ip": "", "name": n["name"], "kind": "node", "vendor": "", "up": n.get("status") == "online",
+            areas["unknown"].append({"ip": "", "name": n["name"], "kind": "node", "vendor": "", "up": n.get("status") == "online", "key": "node:" + n["name"],
                                      "guests": [{"vmid": g["vmid"], "name": g["name"], "type": g["type"], "status": g["status"],
                                                  "ips": g.get("ips", []), "apps": _apps_of(g, m)} for g in by_node.get(n["name"], [])]})
     if me and not any(i["ip"] == me for a in areas.values() for i in a):
-        areas["near"].insert(0, {"ip": me, "name": "Lab Doctor (this machine)", "kind": "labdoctor", "vendor": "", "up": True, "min": 0})
+        areas["near"].insert(0, {"ip": me, "name": "Lab Doctor (this machine)", "kind": "labdoctor", "vendor": "", "up": True, "min": 0, "key": "me"})
     far = [state["devices"][i["ip"]] for i in areas["far"] if i["ip"] in state.get("devices", {})]
     far = [d for d in far if d.get("min") is not None and d.get("avg") is not None]
     link = None
@@ -332,6 +333,90 @@ def build_view(state, pve=None):
     view = {"at": state.get("at"), "network": state.get("network"), "areas": areas, "link": link, "route": route,
             "router_area": next((a for a, items in areas.items() if any(i["ip"] == router for i in items)), None)}
     return json.loads(scrub(json.dumps(view, ensure_ascii=False)))
+
+
+def device_key(item):
+    """1.10.0: what your own layout remembers a device by. Its network card's address stays the same when its IP
+    changes; Proxmox nodes by name; Lab Doctor itself as "me"."""
+    if item.get("kind") == "labdoctor":
+        return "me"
+    if item.get("kind") == "node" and item.get("name"):
+        return "node:" + item["name"]
+    mac = (item.get("mac") or "").lower()
+    if MAC_RE.fullmatch(mac) and mac != "00:00:00:00:00:00":
+        return "mac:" + mac
+    return "ip:" + item.get("ip", "")
+
+
+# 1.10.0: your own layout (rooms or areas, where each device is, the cables you know). Saved in config.json.
+MAC_RE = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")
+KEY_RE = re.compile(r"me|node:[A-Za-z0-9][A-Za-z0-9._-]{0,62}|mac:[0-9a-f]{2}(:[0-9a-f]{2}){5}|ip:\d{1,3}(\.\d{1,3}){3}|x:[a-z0-9]{1,12}")
+ID_RE = re.compile(r"[a-z0-9]{1,12}")
+EXTRA_KINDS = ("switch", "router", "ap", "device")
+LIMITS = {"areas": 30, "extra": 60, "cables": 300, "place": 1500, "names": 1500}
+
+
+def _name(v, what):
+    v = " ".join(str(v or "").split())
+    if not v:
+        raise ValueError(f"{what} needs a name")
+    if len(v) > 40:
+        raise ValueError(f"{what} name is too long (40 letters at most)")
+    return v
+
+
+def clean_layout(value):
+    """Check a layout sent by the page. Raises ValueError with a plain reason."""
+    if not isinstance(value, dict):
+        raise ValueError("Layout must be an object")
+    for k in ("areas", "extra", "cables"):
+        if not isinstance(value.get(k, []), list):
+            raise ValueError(f"{k} must be a list")
+    for k in ("place", "names"):
+        if not isinstance(value.get(k, {}), dict):
+            raise ValueError(f"{k} must be an object")
+    for k, n in LIMITS.items():
+        if len(value.get(k) or []) > n:
+            raise ValueError(f"Too many {k} (at most {n})")
+    areas, ids = [], set()
+    for a in value.get("areas", []):
+        aid = str((a or {}).get("id", ""))
+        if not ID_RE.fullmatch(aid) or aid in ids:
+            raise ValueError("An area has a bad or repeated id")
+        ids.add(aid)
+        areas.append({"id": aid, "name": _name(a.get("name"), "An area")})
+    extra, xids = [], set()
+    for x in value.get("extra", []):
+        xid = str((x or {}).get("id", ""))
+        if not ID_RE.fullmatch(xid) or xid in xids:
+            raise ValueError("A device you added has a bad or repeated id")
+        xids.add(xid)
+        kind = x.get("kind") if x.get("kind") in EXTRA_KINDS else "device"
+        extra.append({"id": xid, "name": _name(x.get("name"), "A device you added"), "kind": kind})
+
+    def key_ok(k):
+        k = str(k or "")
+        if not KEY_RE.fullmatch(k) or (k.startswith("x:") and k[2:] not in xids):
+            raise ValueError("The layout names a device that doesn't exist")
+        return k
+    place = {}
+    for k, aid in (value.get("place") or {}).items():
+        if aid in ids:
+            place[key_ok(k)] = aid
+    names = {key_ok(k): _name(v, "A device") for k, v in (value.get("names") or {}).items() if str(v or "").strip()}
+    cables, seen = [], set()
+    for c in value.get("cables", []):
+        c = c or {}
+        a, b = key_ok(c.get("a")), key_ok(c.get("b"))
+        if a == b:
+            raise ValueError("A cable needs two different ends")
+        pair = tuple(sorted((a, b)))
+        if pair in seen:
+            continue
+        seen.add(pair)
+        label = " ".join(str(c.get("label") or "").split())[:30]
+        cables.append({"a": a, "b": b, "label": label, "kind": "wifi" if c.get("kind") == "wifi" else "cable"})
+    return {"areas": areas, "extra": extra, "place": place, "names": names, "cables": cables}
 
 
 def probe_link():
@@ -391,5 +476,5 @@ def load_saved(pve=None):
 
 def view():
     with LOCK:
-        return {"at": NET["at"], "scanning": NET["scanning"], "error": NET["error"], "map": NET["map"],
+        return {"at": NET["at"], "scanning": NET["scanning"], "error": NET["error"], "map": NET["map"], "layout": CFG.get("net_layout") or {},
                 "link_live": NET["link_live"], "interval_hours": CFG.get("netmap_interval_hours", 6)}

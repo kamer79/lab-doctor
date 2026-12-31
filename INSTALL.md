@@ -307,6 +307,24 @@ actions:
 
 Every offer, approval and result is in the **Audit** tab.
 
+**10.4 Restart Lab Doctor's own machine (from 1.10.0).** When Debian has installed a new system core (kernel), the notice **This machine needs a restart to finish an update** can get a **Restart this machine** button. You approve it like any fix; Lab Doctor is off for about 2 minutes, then confirms the restart really happened. Which way it restarts depends on where Lab Doctor runs:
+
+| Lab Doctor runs… | What it needs | One-time setup |
+|---|---|---|
+| In a Proxmox container or VM | The power-only token from 10.1 | Nothing more: it restarts its own guest |
+| On its own machine (a mini PC, a Raspberry Pi…) | The system's permission to restart | Once, as root: `allow-restart.sh` (see below) |
+| In Docker | Not possible: restart the host yourself | – |
+
+**Setup on its own machine.** By default Lab Doctor runs as a normal user, which may not restart the machine. On that machine:
+1. Become root: `su -` and type the root password.
+2. Run the script from Lab Doctor's folder: `sh /home/<you>/labdoctor/allow-restart.sh` (if the installer made the user `labdoctor`: `sh /home/labdoctor/labdoctor/allow-restart.sh`).
+3. If Debian's permission service (**polkitd**) is missing, it asks before installing it with apt. Then it writes one small rule: that user may restart the machine, **nothing else** (no shutting down, no other admin rights).
+4. The button appears after the next check. Until then the notice says what to run.
+
+To take the permission away: `sh allow-restart.sh --remove` as root.
+
+*If this machine is also your cluster's QDevice (section 6), Lab Doctor checks the votes first and refuses while the restart would cost the cluster its quorum (for example, when a node is already down).*
+
 ## 11. Maintenance mode (from 0.9.8)
 
 Before you upgrade or restart something, tell Lab Doctor so it doesn't alarm you:
@@ -333,6 +351,8 @@ What you can change (Settings password needed; every change is in the audit log)
 - **➕ Add a missing link:** for what Proxmox can't see, for example Sonarr needs qBittorrent's container, or a container needs the NAS.
 
 **Folders mounted on the nodes** (from 0.9.15): folders a node mounts itself and passes into containers, such as `/mnt/wd_downloads`. Lab Doctor can't see where they come from, so choose it once under **comes from** (your NAS, or a shared storage). Do this for each folder that lives on a NAS: then the NAS's "What depends on it?" includes those containers.
+
+**Network and your layout (from 1.9.0 and 1.10.0).** **🌐 Network** shows the setup Lab Doctor finds on the network by itself (**🔎 Found by itself**). **🏠 Your layout** is your own picture: press **✏️ Edit layout**, add areas or rooms with **＋ Area**, tap a device and then an area to put it there (or drag it), add what Lab Doctor can't find (a simple switch, a modem) with **＋ Device by hand**, and draw the cables and Wi-Fi links you know with **🔌 Connect two**. The colours stay live: a device that stops answering turns red, and so does every cable to it. Every change needs the Settings password and is in the audit log.
 
 **What depends on it?** on a node, storage or NAS lists everything that would be affected if it went down. **Maintenance on a node now also covers** its guests, the services in them and its local storage, so working on a node doesn't alarm you about every app on it.
 
