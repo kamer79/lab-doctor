@@ -8,13 +8,17 @@
 #   - as a normal user: installs into ~/labdoctor and runs it as that user's systemd service
 #   - as root: creates a user "labdoctor" (no password, no login) and runs it as a system service under that user
 #   - asks you to set the admin password, if it can reach your keyboard
+#   - asks what Lab Doctor may do: look only (the default), or look plus the actions you approve.
+#     With the second choice, as root, it also lets the Lab Doctor user restart this machine (allow-restart.sh:
+#     that one permission, nothing else). Lab Doctor never gets full admin rights.
 # It never touches Proxmox or anything else on your network, and it stops if Lab Doctor is already installed.
 #
 # Usage:  sh install.sh
 # Other release:  LD_VERSION=x.y.z sh install.sh
+# Without questions:  LD_ACCESS=look (or act) sh install.sh
 set -eu
 
-LD_VERSION="${LD_VERSION:-1.10.1}"
+LD_VERSION="${LD_VERSION:-1.11.0}"
 LD_REPO="${LD_REPO:-kamer79/lab-doctor}"
 LD_API="${LD_API:-https://api.github.com}"           # changed only by the automated tests
 
@@ -104,7 +108,7 @@ finally:
     shutil.rmtree(work, ignore_errors=True)
 print("Unpacked", len(os.listdir(target)), "items")
 EOF
-chmod +x "$DIR/set-secret.sh"
+chmod +x "$DIR/set-secret.sh" "$DIR/allow-restart.sh"
 
 say "Testing it before starting"
 (cd "$DIR" && python3 -I labdoctor.py --selftest) || { rm -rf "$DIR"; fail "the start-up test failed. Nothing was installed."; }
@@ -117,6 +121,33 @@ ask_password() {
   fi
 }
 ask_password
+
+# ------------------------------------------------------------------ what Lab Doctor may do
+ACCESS="${LD_ACCESS:-}"
+case "$ACCESS" in look|act|"") ;; *) fail "LD_ACCESS must be look or act" ;; esac
+if [ -z "$ACCESS" ] && [ -r /dev/tty ] && [ -w /dev/tty ] && (: </dev/tty) 2>/dev/null; then
+  say "What may Lab Doctor do on your lab?"
+  echo "  1) Look only: checks and alerts. It can't change anything. (safest)"
+  echo "  2) Look, plus actions you approve: start a guest that should be running, and restart"
+  echo "     this machine after an update. Each one runs only after you press Approve."
+  echo "  Lab Doctor never gets full admin rights. You can change this later in Settings -> Access."
+  printf "Your choice [1]: "
+  read -r answer </dev/tty || answer=1
+  case "$answer" in 2) ACCESS=act ;; *) ACCESS=look ;; esac
+fi
+[ -n "$ACCESS" ] || ACCESS=look
+(cd "$DIR" && python3 -I labdoctor.py --set-access "$ACCESS")
+if [ "$ACCESS" = act ]; then
+  if [ "$MODE" = system ] && [ "${LD_SKIP_SERVICE:-}" != 1 ]; then
+    say "Letting user $RUN_USER restart this machine (that permission only)"
+    sh "$DIR/allow-restart.sh" --yes "$RUN_USER" || echo "Could not set it up now. Later, as root: sh $DIR/allow-restart.sh $RUN_USER"
+  else
+    ACCESS_NOTE="To let Lab Doctor restart this machine after an update, once, as root:
+    su -c 'sh $DIR/allow-restart.sh $RUN_USER'      (asks for the root password; allows restarting, nothing else)"
+  fi
+  ACCESS_NOTE="${ACCESS_NOTE:+$ACCESS_NOTE
+}To let it start a stopped guest: after the setup wizard, Settings -> Integrations -> Proxmox power token."
+fi
 
 # ------------------------------------------------------------------ the service
 if [ "${LD_SKIP_SERVICE:-}" = 1 ]; then                # automated tests only
@@ -193,4 +224,5 @@ if ! grep -q '^ADMIN_PASS_HASH=' "$DIR/secrets.env" 2>/dev/null; then
 fi
 echo "The page then walks you through connecting Proxmox (setup wizard)."
 [ -n "${LINGER_NOTE:-}" ] && { echo; echo "$LINGER_NOTE"; }
+[ -n "${ACCESS_NOTE:-}" ] && { echo; echo "$ACCESS_NOTE"; }
 exit 0

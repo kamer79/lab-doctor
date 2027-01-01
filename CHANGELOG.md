@@ -343,3 +343,10 @@ Tidier inside, nothing changes on the page.
 - **Updates tab on a phone:** the "notes" and "+ Steps" buttons no longer run off the screen.
 - **Privacy check:** the automatic test that keeps people's own lab details out of the published files now also catches network-card addresses (MACs) copied from a real network.
 - Tests: 14 new (layouts: tidying, plain-word refusals, saving and audit, device keys, login needed; restart: which way, votes without the tie-breaker, refusal, guest restart, confirmation after the restart). Tests can never restart a machine.
+
+## 1.11.0 — 2027-01-01
+- **Choose what Lab Doctor may do, when you install it:** the installer asks once. **Look only** (checks and alerts, the default) or **Look, plus actions you approve** (start a guest that should be running, restart this machine after an update, each only after you press Approve). With the second choice, run as root, it sets up the restart permission at the same moment, so there is no extra step after installing; as a normal user it shows the one command to run as root. There is no full-admin choice: Lab Doctor never runs with full rights. Without a keyboard, or with `LD_ACCESS=look` / `LD_ACCESS=act`, no question is asked.
+- **Settings → Access → What Lab Doctor may do:** shows the choice, and for each action whether it is ready or what it still needs (the power token, or the one root command). Changing it needs the Settings password and goes in the audit log.
+- **Look only means look only:** no fix or restart buttons on the page, no approve links in phone alerts, and the server refuses a fix even if asked directly.
+- Installs from before 1.11.0 keep working as they did (actions you approve stay available).
+- Tests: 5 new (look only, only two choices, what each action needs, the installer question and its answer without a keyboard).

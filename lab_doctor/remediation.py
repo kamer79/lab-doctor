@@ -47,8 +47,16 @@ def fixes_ready():
     return bool(SECRETS.get("PVE_POWER_TOKEN_ID") and SECRETS.get("PVE_POWER_TOKEN_SECRET"))
 
 
+def actions_allowed():
+    """1.11.0: chosen at install (or in Settings → Access): "look" = checks and alerts only; "act" = also the actions
+    you approve. Installs from before 1.11.0 have no choice saved and keep working as they did."""
+    return CFG.get("access", "act") != "look"
+
+
 def fix_ready(fid):
     """This fix can run: most need the power token; restarting Lab Doctor's own machine through the system doesn't."""
+    if not actions_allowed():
+        return False
     r = FIX_REGISTRY.get(fid) or {}
     if r.get("recipe") == "host.restart" and r.get("how") == "system":
         return True
@@ -233,6 +241,8 @@ def verify_after_fix(fid, label, started, who, run_checks):
 
 def start_fix(fid, who, via):
     """Validate and start a fix in the background. Returns an error text or None."""
+    if not actions_allowed():
+        return "Lab Doctor is set to look only. To allow actions you approve: Settings → Access → What Lab Doctor may do"
     if fid not in FIX_REGISTRY:
         return "This problem is no longer in the latest check - nothing to fix"
     if not fix_ready(fid):

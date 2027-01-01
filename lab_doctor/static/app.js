@@ -462,7 +462,7 @@ function settingsRender(){if(!S)return;const v=S.values,box=$('tab-settings');co
    el('button',{style:'margin-left:auto',title:'Connect Proxmox and find your apps step by step',onclick:()=>wizOpen()},'🧭 Setup wizard'),
    el('button',{onclick:async()=>{await api('/api/logout',{});S=null;settingsTab()}},'Log out')),
   el('p',{class:'hint'},'Connect or change an outside service at any time. Every change here is written to the Audit tab (never the keys themselves).'),ints,
-  el('h2',{},'Checks'),timing,panel('🛠 Maintenance mode','Silence alerts while you upgrade or restart something. It now lives on the 🛠 Maintenance button at the top of every tab.',el('button',{onclick:openMaint},'Open maintenance')),el('h2',{},'Access'),accessPanel(),el('h2',{},'Lab Doctor'),panel('⬆️ Lab Doctor version','',el('div',{id:'updbox'},el('div',{class:'hint'},'Loading…'))),checks,alerts,ai,services,links,lab,printer,page,hist);updPanel()}
+  el('h2',{},'Checks'),timing,panel('🛠 Maintenance mode','Silence alerts while you upgrade or restart something. It now lives on the 🛠 Maintenance button at the top of every tab.',el('button',{onclick:openMaint},'Open maintenance')),el('h2',{},'Access'),mayDoPanel(),accessPanel(),el('h2',{},'Lab Doctor'),panel('⬆️ Lab Doctor version','',el('div',{id:'updbox'},el('div',{class:'hint'},'Loading…'))),checks,alerts,ai,services,links,lab,printer,page,hist);updPanel()}
 let U=null;
 async function updPanel(){const[ok,d]=await api('/api/update');if(ok){U=d;drawUpd()}}
 function drawUpd(){const box=$('updbox');if(!box||!U)return;const newer=U.latest&&U.latest!==U.current&&vt(U.latest)>vt(U.current);
@@ -559,6 +559,20 @@ async function showLogin(){if($('loginbox')||showLogin.busy)return;showLogin.bus
  const go=async()=>{const[ok,d]=await api('/api/login',{password:pw.value});pw.value='';if(!ok)return toast(d.error||'Wrong password');location.reload()};pw.onkeydown=e=>{if(e.key==='Enter')go()};
  const box=el('div',{class:'panel',id:'loginbox',style:'max-width:460px;margin:40px auto'},el('h3',{},'🔒 Log in to Lab Doctor'),el('p',{class:'hint'},'Same password as Settings. You stay logged in on this browser for the time set in Settings.'),el('div',{class:'f'},pw,el('button',{class:'primary',onclick:go},'Log in')));
  document.querySelector('main').prepend(box);document.querySelectorAll('main section').forEach(x=>x.classList.add('hide'));pw.focus()}
+// 1.11.0: what Lab Doctor may do (chosen at install), and for each action whether it is ready or what it still needs
+function mayDoPanel(){const A=S.access||{mode:'act',restart:{}},act=A.mode==='act',R2=A.restart||{};
+ const pick=el('select',{id:'set-access','aria-label':'What Lab Doctor may do'},el('option',{value:'look'},'Look only: checks and alerts'),el('option',{value:'act'},'Look, plus actions you approve'));pick.value=A.mode;
+ const row=(ok,what,how)=>el('div',{class:'nrow'},el('span',{class:'dot '+(ok?'ok':'off')}),el('span',{class:'nn'},what),el('span',{class:'hint',style:'margin:0;text-align:right'},how));
+ const rs=R2.ready?(R2.how==='guest'?'✓ ready (through Proxmox, power token)':'✓ ready (through the system)'):R2.why==='power'?'needs the power token (Integrations)':R2.why==='permission'?'needs a one-time step as root':'not possible here';
+ return panel('🧰 What Lab Doctor may do','Chosen when you installed it. Lab Doctor never gets full admin rights: each action is one thing, and runs only after you approve it on the page or by phone.',
+  fld('Lab Doctor may',pick),
+  act?el('div',{},row(A.power_token,'▶️ Start a guest that should be running',A.power_token?'✓ ready (power token)':'needs the power token: Integrations → Proxmox power token'),
+   row(R2.ready,'🔄 Restart this machine after an update',rs),
+   !R2.ready&&R2.why==='permission'?el('div',{class:'hint',style:'margin:6px 0 0'},'On this machine, once, as root (allows restarting, nothing else): ',el('code',{},R2.cmd)):null)
+   :el('p',{class:'hint'},'Look only: no fix or restart buttons, and alerts carry no approve links.'),
+  el('button',{class:'primary',style:'margin-top:8px',onclick:e=>{const v=$('set-access').value;if(v===A.mode)return toast('No change');
+   if(v==='act'&&!confirm('Allow actions you approve? Lab Doctor can then start a stopped guest and restart this machine, each only after you press Approve.'))return;
+   saveSettings({access:v},e.target)}},'Save'))}
 function accessPanel(){const v=S.values;return panel('🔒 Access','Who can open this page on your network.',
   fld('Ask for the password to view the page',sw('set-rlv',v.require_login_to_view??true),'recommended'),
   fld('Stay logged in for',opts('set-sh',v.session_hours??8,[[1,'1 hour'],[8,'8 hours'],[24,'1 day'],[72,'3 days'],[168,'7 days']])),

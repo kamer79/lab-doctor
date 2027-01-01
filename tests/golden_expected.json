@@ -425,6 +425,7 @@
   }
  ],
  "settings_keys": [
+  "access",
   "ai",
   "approvals",
   "checks",

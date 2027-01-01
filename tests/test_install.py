@@ -1,6 +1,7 @@
 """The one-line installer (install.sh): installs the exact release it names, keeps only the program files,
 refuses a release that isn't what it says, and never overwrites an existing install. Runs the real script with
 a fake GitHub on this machine; the service step is skipped (no systemd needed)."""
+import json
 import os
 import re
 import shutil
@@ -78,10 +79,13 @@ class Installer(unittest.TestCase):
         self.home = tempfile.mkdtemp(prefix="ld-home-")
         self.addCleanup(shutil.rmtree, self.home, True)
 
-    def install(self, version=None):
+    def install(self, version=None, access=None):
         env = dict(os.environ, HOME=self.home, LD_API=self.gh.url, LD_REPO="example/lab-doctor", LD_SKIP_SERVICE="1",
                    LD_VERSION=version or self.v)
         env.pop("LD_GITHUB_TOKEN", None)
+        env.pop("LD_ACCESS", None)
+        if access is not None:
+            env["LD_ACCESS"] = access
         return subprocess.run(["sh", os.path.join(ROOT, "install.sh")], env=env, capture_output=True, text=True,
                               timeout=120, start_new_session=True, stdin=subprocess.DEVNULL)
 
@@ -95,7 +99,9 @@ class Installer(unittest.TestCase):
         got = set(os.listdir(d)) - {"__pycache__"}
         with open(os.path.join(ROOT, "UPDATE_FILES")) as f:
             listed = {l.strip() for l in f if l.strip() and not l.startswith("#")}
-        self.assertEqual(got, (listed & set(os.listdir(ROOT))) | {"UPDATE_FILES", "config.example.json"})
+        self.assertEqual(got, (listed & set(os.listdir(ROOT))) | {"UPDATE_FILES", "config.example.json", "config.json", "audit"})
+        with open(os.path.join(d, "config.json")) as f:
+            self.assertEqual(json.load(f), {"access": "look"}, "1.11.0: no keyboard to ask: look only")
         self.assertNotIn("tests", got)
         self.assertEqual(os.stat(d).st_mode & 0o777, 0o700, "the folder is private to its user")
         self.assertTrue(os.access(os.path.join(d, "set-secret.sh"), os.X_OK))
@@ -114,6 +120,21 @@ class Installer(unittest.TestCase):
         r = self.install("96.0.0")
         self.assertNotEqual(r.returncode, 0)
         self.assertFalse(os.path.exists(os.path.join(self.home, "labdoctor")))
+
+    def test_access_chosen_at_install(self):
+        """1.11.0: look only or look plus actions you approve; never anything else."""
+        r = self.install(access="act")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(os.path.join(self.home, "labdoctor", "config.json")) as f:
+            self.assertEqual(json.load(f)["access"], "act")
+        self.assertIn("actions you approve", r.stdout)
+        shutil.rmtree(os.path.join(self.home, "labdoctor"))
+        bad = self.install(access="admin")
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("LD_ACCESS must be look or act", bad.stderr)
+        with open(os.path.join(ROOT, "install.sh")) as f:
+            text = f.read()
+        self.assertIn("never gets full admin rights", text)
 
     def test_odd_input_refused(self):
         r = self.install("1.0; rm -rf /")

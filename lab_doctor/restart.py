@@ -30,6 +30,7 @@ def _run_cmd(cmd):
 
 
 RUN = _run_cmd               # tests replace this
+STATUS = {}                  # 1.11.0: the latest answer of action(), for Settings → Access
 IS_ROOT = lambda: os.geteuid() == 0     # noqa: E731 - tests replace this too
 
 

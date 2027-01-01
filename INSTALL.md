@@ -152,6 +152,11 @@ Only for a Proxmox cluster with an **even** number of nodes (2, 4…): the QDevi
 curl -fsSL https://github.com/kamer79/lab-doctor/releases/latest/download/install.sh | sh
 ```
 *Downloads the installer of the newest release and runs it.* It checks that Python 3, OpenSSL and ping are there, downloads that exact release from GitHub, keeps only the program files, tests it, starts it as your user's service, and asks you to choose the **admin password** (at least 8 characters; nothing shows while you type). It stops without changing anything if Lab Doctor is already installed.
+- **It asks what Lab Doctor may do** (from 1.11.0):
+  1. **Look only**: checks and alerts, nothing can be changed. The safest choice, and the default (also when no keyboard is there to answer).
+  2. **Look, plus actions you approve**: start a guest that should be running, and restart this machine after an update, each only after you press Approve. Run as root, the installer also gives the Lab Doctor user the restart permission right away (section 10.4). As a normal user, it shows the one command to run as root.
+
+  *There is no full-admin choice: Lab Doctor never runs with full rights, so someone who got into its page still could not take over the machine.* You can change the choice any time in **⚙️ Settings → Access → What Lab Doctor may do**. To answer without the question: `LD_ACCESS=look` or `LD_ACCESS=act` before `sh`.
 - Prefer to read it first? `curl -fsSLO <same address>`, then `less install.sh`, then `sh install.sh`.
 - "curl: command not found": as root, `apt install curl`, or use `wget -qO- <same address> | sh`.
 - "missing: …": as root, run the `apt install …` line it shows, then run the installer again.
@@ -307,7 +312,7 @@ actions:
 
 Every offer, approval and result is in the **Audit** tab.
 
-**10.4 Restart Lab Doctor's own machine (from 1.10.0).** When Debian has installed a new system core (kernel), the notice **This machine needs a restart to finish an update** can get a **Restart this machine** button. You approve it like any fix; Lab Doctor is off for about 2 minutes, then confirms the restart really happened. Which way it restarts depends on where Lab Doctor runs:
+**10.4 Restart Lab Doctor's own machine (from 1.10.0).** *Needs "Look, plus actions you approve" (7.1, or Settings → Access). If you chose it while installing as root, the setup below is already done.* When Debian has installed a new system core (kernel), the notice **This machine needs a restart to finish an update** can get a **Restart this machine** button. You approve it like any fix; Lab Doctor is off for about 2 minutes, then confirms the restart really happened. Which way it restarts depends on where Lab Doctor runs:
 
 | Lab Doctor runs… | What it needs | One-time setup |
 |---|---|---|

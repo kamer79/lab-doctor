@@ -17,7 +17,7 @@ from .core import BASE, BIND_PROBLEM, CATEGORIES, CFG, FORCE_REFRESH, LOCK, RUNT
 from .security import SESSIONS, SESSION_HOURS, TLS_PROBLEM, ca_pem, cert_info, check_password, ensure_page_cert, hash_password, login_attempt, login_ok, page_tls_context, remove_secret, trust_pin
 from .diagnostics import ensure_report_token, installer_script, node_report_status, save_node_report
 from .intelligence import ai_cfg, ai_summary_for, ai_worker, build_prompt
-from .remediation import APPROVALS, APPROVE_PAGE, FIX_STATE, approval, fix_plan, fix_ready, fixes_ready, list_approvals, restart_followup, revoke_approvals, start_fix
+from .remediation import APPROVALS, APPROVE_PAGE, FIX_STATE, actions_allowed, approval, fix_plan, fix_ready, fixes_ready, list_approvals, restart_followup, revoke_approvals, start_fix
 from .incidents import apply_maintenance, dismiss, end_maint, load_maint, maint_label, start_maint, undismiss
 from .integrations import heartbeat_loop, send_alert
 from .checkpoints import checkpoint_loop, compare as compare_checkpoint, enabled as checkpoints_enabled, last_checkpoint
@@ -87,7 +87,7 @@ def report():
     data["incidents"] = recent_incidents(30)
     m = map_current()
     for f in findings:
-        p = fix_plan(f["id"])
+        p = fix_plan(f["id"]) if actions_allowed() else None
         if p:
             f["fix_label"] = p["label"]
             f["fix_ready"] = fix_ready(f["id"])
@@ -704,6 +704,19 @@ def main():
             return
         save_secret("ADMIN_PASS_HASH", hash_password(pw))
         print("Saved. Only a scrambled form of the password is stored. Open Settings on the page to use it.")
+        return
+    if "--set-access" in sys.argv:                      # 1.11.0: the installer saves your choice here
+        i = sys.argv.index("--set-access")
+        value = sys.argv[i + 1] if i + 1 < len(sys.argv) else ""
+        if value not in ("look", "act"):
+            print("Use: --set-access look   or   --set-access act")
+            sys.exit(2)
+        new = json.loads(json.dumps(CFG))
+        new["access"] = value
+        save_config(new)
+        audit("access.chosen", title="Look only" if value == "look" else "Look, plus actions you approve", by="installer")
+        print("Saved: Lab Doctor may " + ("only look (checks and alerts)." if value == "look" else
+              "look, and do the actions you approve (start a guest, restart this machine)."))
         return
     if "--selftest" in sys.argv:
         assert "<html" in PAGE and "settingsTab" in PAGE

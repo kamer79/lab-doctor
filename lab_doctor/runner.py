@@ -8,7 +8,7 @@ from .collectors import PVE, service_addresses
 from .depmap import refresh as refresh_map
 from .diagnostics import cached_versions, check_arr_health, check_backup_details, check_backups, check_cluster, check_guest_disks, check_guests, check_internet, check_nas, check_node_dns, check_node_pressure, check_node_reports, check_node_updates, check_nodes_disk, check_pihole, check_router_dns, check_services, check_storage, check_storage_usage, router_dns_unused, settle_node_dns
 from .intelligence import ai_queue_problems
-from .remediation import FIX_REGISTRY
+from .remediation import FIX_REGISTRY, actions_allowed
 from .incidents import apply_dismissals, apply_maintenance
 from .rootcause import correlate, update_incidents
 from .integrations import process_alerts
@@ -143,13 +143,14 @@ def run_checks():
         results.append(finding(f"cluster.cert.{host}", "crit", f"Proxmox certificate of {host} changed - Lab Doctor stopped sending its keys there",
                                cause="The node's certificate was renewed or replaced, or something on the network is pretending to be the node.",
                                fix="If you renewed or replaced the certificate: Settings → Integrations → Proxmox → Trust new certificate. If you didn't, check the network before trusting it."))
+    try:                                                  # 1.10.0: can Lab Doctor restart its own machine? (Settings → Access too)
+        act, why = restart_mod.action(pve if pve_ok else None, map_now().get("guests", []), own_address(),
+                                      bool(SECRETS.get("PVE_POWER_TOKEN_ID") and SECRETS.get("PVE_POWER_TOKEN_SECRET")))
+    except Exception as e:
+        act, why = None, scrub(e)
+    replace_dict(restart_mod.STATUS, {"ready": bool(act), "how": (act or {}).get("how", ""), "why": why})
     for f in results:
-        if f["id"] == "ver.host.restart":                 # 1.10.0: a Restart button when Lab Doctor may restart its machine
-            try:
-                act, why = restart_mod.action(pve if pve_ok else None, map_now().get("guests", []), own_address(),
-                                              bool(SECRETS.get("PVE_POWER_TOKEN_ID") and SECRETS.get("PVE_POWER_TOKEN_SECRET")))
-            except Exception as e:
-                act, why = None, scrub(e)
+        if f["id"] == "ver.host.restart" and actions_allowed():
             if act:
                 f["_action"] = act
             elif why == "permission":

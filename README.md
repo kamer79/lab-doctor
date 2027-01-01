@@ -17,7 +17,7 @@ and builds a password-free report ("Generate prompt") to paste into an outside A
 </p>
 <p align="center"><sub>Screenshots from a demo lab with made-up nodes and apps. Top: everything healthy. Bottom: one node down, and the 9 apps it took with it shown as one problem with its cause and fix.</sub></p>
 
-**Rule: its checks only look. It changes something only when you click to approve it**, and only these:
+**Rule: its checks only look. It changes something only when you click to approve it**, and only these. When you install it you choose **Look only** (none of the fixes below) or **Look, plus actions you approve**; it never gets full admin rights:
 
 | Approved action | What it changes | Needs |
 |---|---|---|
@@ -237,6 +237,7 @@ Any earlier release can be restored from its tag.
 - [x] 1.8.0 · 🔗 Links tab (found pages plus your own, with Watch this), container disk nearly full, "I know, it's needed" for USB sticks whose health can't be read, Created by and links on the page
 - [x] 1.9.0 · Map → 🌐 Network: your setup found on the network by itself (a ping to each address every few hours), grouped by how fast devices answer (next to Lab Doctor, across a slower link such as Wi-Fi, on Wi-Fi), with the way to the internet and the link measured live
 - [x] 1.10.0 · Map → your own layout: name areas (rooms, rack), put devices in them (tap or drag) and draw the cables you know, still coloured live; Restart this machine from the page after an update
+- [x] 1.11.0 · Choose at install what Lab Doctor may do: look only, or look plus the actions you approve (never full admin); shown and changed in Settings → Access
 - [ ] 2.0 · More platforms. Lab Doctor itself on a Debian machine or Proxmox container (best, as it sits outside what it watches), Docker, a Home Assistant add-on or Windows; Android, iOS and Windows as viewers of the page and its alerts
 - [ ] Map: real cable links read from a managed switch or router where it allows it (SNMP / LLDP), next to your own layout
 - [ ] `catalog.json` of known apps and `playbooks/` of known failures that the community can extend

@@ -7,7 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .core import _audit_file, audit, audit_months, CFG, DEFAULT_REPO, replace_dict, RUNTIME, scrub, SECRETS, DATA_DIR
+from .core import _audit_file, audit, audit_months, BASE, CFG, DEFAULT_REPO, replace_dict, RUNTIME, scrub, SECRETS, DATA_DIR
 from .security import CA_CERT, CA_FILE, PIN_CHANGED, PVE_OPENER, TLS_PROBLEM, cert_info, ensure_page_cert, load_pins, page_name_ok
 from .collectors import PVE, arr_get, service_addresses
 from .diagnostics import github_api, qbit_version
@@ -52,6 +52,7 @@ SETTINGS_FIELDS = {
     "critical_reminder_hours": ("int", 1, 48),
     "node_reporters_enabled": ("bool",),
     "fix_phone_approval": ("bool",),
+    "access": ("choice", ("look", "act")),   # 1.11.0: look only, or look plus actions you approve
     "require_login_to_view": ("bool",),
     "session_hours": ("int", 1, 168),
     "bind_address": ("ip",),
@@ -213,6 +214,10 @@ def _clean_field(key, value):
     if kind == "bool":
         if not isinstance(value, bool):
             raise ValueError(f"{key}: must be on or off")
+        return value
+    if kind == "choice":
+        if value not in spec[1]:
+            raise ValueError(f"{key}: must be one of " + ", ".join(spec[1]))
         return value
     if kind == "int":
         v = int(value)
@@ -524,11 +529,22 @@ def _node_names():
         return []
 
 
+def access_view():
+    """1.11.0: what Lab Doctor may do, and for each action whether it is ready or what it still needs."""
+    from .remediation import actions_allowed, fixes_ready
+    from . import restart as rs
+    st = rs.STATUS
+    return {"mode": "act" if actions_allowed() else "look", "power_token": fixes_ready(),
+            "restart": {"ready": bool(st.get("ready")), "how": st.get("how", ""), "why": st.get("why", ""),
+                        "cmd": "sh " + os.path.join(BASE, "allow-restart.sh")}}
+
+
 def settings_view():
     return {
         "values": {k: CFG.get(k) for k in SETTINGS_FIELDS},
+        "access": access_view(),
         "defaults": {"interval_seconds": 300, "alerts_enabled": True, "alert_after_runs": 2, "realert_cooldown_minutes": 60,
-                     "critical_reminder_hours": 6, "node_reporters_enabled": False, "fix_phone_approval": True, "require_login_to_view": True, "session_hours": 8, "bind_address": "0.0.0.0", "https": True, "https_port": 8443, "disk_warn_pct": 85,
+                     "critical_reminder_hours": 6, "node_reporters_enabled": False, "fix_phone_approval": True, "access": "act", "require_login_to_view": True, "session_hours": 8, "bind_address": "0.0.0.0", "https": True, "https_port": 8443, "disk_warn_pct": 85,
                      "backup_max_age_days": 8, "ram_warn_pct": 90, "storage_warn_pct": 85, "speed_interval_minutes": 60, "version_interval_seconds": 21600, "disk_interval_hours": 1, "netmap_interval_hours": 6, "events_keep_days": 0, "audit_keep_months": 0, "audit_checkpoints": True, "audit_checkpoint_hours": 168},
         "checks": [{"id": g, "name": n, "on": check_on(g)} for g, n in CHECK_GROUPS],
         "services": CFG.get("services", []),
