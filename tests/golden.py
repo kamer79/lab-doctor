@@ -34,6 +34,7 @@ def free_port():
 def norm(v):
     if isinstance(v, str):
         v = re.sub(r"[0-9a-f]{16,}", "<hex>", v)
+        v = re.sub(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b", "<month>", v)   # dates change every month
         return re.sub(r"\d+", "#", v)
     if isinstance(v, list):
         return [norm(x) for x in v]

@@ -167,12 +167,12 @@
   "- [WARN] Storage local on n# #% full (# GB free)",
   "- [WARN] n# memory #% used (#.# GB free)",
   "I run a home lab and need help troubleshooting. Please explain the likely cause and give a safe,",
-  "Lab Doctor check run: # Dec # #:#",
+  "Lab Doctor check run: # <month> # #:#",
   "PROBLEMS FOUND:",
   "Recent changes:",
   "Setup: Proxmox VE with # nodes (n#, n#), # VMs and containers.",
   "What I observe myself: <describe what you see here>",
-  "Working normally: All node root disks below the warning level; All Proxmox storages available; Newest backup ran # Dec #:#; Every running container has disk space left; WebApp answering (CT # on n#)",
+  "Working normally: All node root disks below the warning level; All Proxmox storages available; Newest backup ran # <month> #:#; Every running container has disk space left; WebApp answering (CT # on n#)",
   "instead of guessing. Prefer the Proxmox web interface where possible.",
   "step-by-step fix. I am not a command-line user: explain every command and where to run it"
  ],
@@ -294,7 +294,7 @@
    "fix_label": null,
    "id": "backup.recent",
    "level": "ok",
-   "title": "Newest backup ran # Dec #:#"
+   "title": "Newest backup ran # <month> #:#"
   },
   {
    "cause": "",
@@ -395,7 +395,7 @@
    "fix_label": null,
    "id": "backup.recent",
    "level": "ok",
-   "title": "Newest backup ran # Dec #:#"
+   "title": "Newest backup ran # <month> #:#"
   },
   {
    "cause": "",
